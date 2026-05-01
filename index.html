@@ -3,64 +3,371 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>DESI 3D Viewer — Fixed Z Handling</title>
+  <title>Cosmic Web Viewer</title>
   <style>
     :root {
-      --bg: #07111f;
-      --panel: rgba(9, 19, 35, 0.92);
-      --text: #e8f0ff;
-      --muted: #9db0d0;
+      --bg: #050607;
+      --panel: #101419;
+      --panel-soft: #151b22;
+      --text: #edf2f7;
+      --muted: #9da8b7;
       --line: rgba(255,255,255,0.12);
+      --accent: #7dd3fc;
+      --accent-strong: #38bdf8;
+      --danger: #fb7185;
     }
     * { box-sizing: border-box; }
-    html, body { height: 100%; }
+    html, body { height: 100%; overflow: hidden; }
     body {
       margin: 0;
       font-family: Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
-      background: radial-gradient(circle at top left, #10223f 0%, #07111f 40%, #02060d 100%);
+      background: var(--bg);
       color: var(--text);
     }
     #app {
-      display: grid;
-      grid-template-columns: 380px 1fr;
-      min-height: 100vh;
+      position: relative;
+      height: 100vh;
+      height: 100dvh;
+      overflow: hidden;
     }
     .sidebar {
-      padding: 18px;
-      border-right: 1px solid var(--line);
-      background: var(--panel);
-      overflow: auto;
+      position: absolute;
+      top: 14px;
+      left: 14px;
+      bottom: 14px;
+      z-index: 30;
+      width: min(360px, calc(100% - 28px));
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: rgba(16, 20, 25, 0.96);
+      display: grid;
+      grid-template-rows: auto minmax(0, 1fr) auto;
+      min-width: 0;
+      overflow: hidden;
+      box-shadow: 0 18px 54px rgba(0,0,0,0.38);
+      transition: opacity 0.16s ease, transform 0.16s ease;
     }
-    h1 { font-size: 1.3rem; margin: 0 0 10px; }
-    h2 { font-size: 1rem; margin: 0 0 10px; }
-    p, li, label, input, button, select { font-size: 0.95rem; line-height: 1.45; }
+    .sidebarHeader {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 14px;
+      border-bottom: 1px solid var(--line);
+    }
+    .sidebarTitle {
+      min-width: 0;
+    }
+    .sidebarTitle h1 {
+      font-size: 1.05rem;
+      line-height: 1.2;
+      margin: 0;
+    }
+    .sidebarTitle .small {
+      margin-top: 2px;
+    }
+    .iconButton {
+      width: 32px;
+      height: 32px;
+      padding: 0;
+      flex: 0 0 auto;
+      display: inline-grid;
+      place-items: center;
+      border-radius: 8px;
+      font-size: 1rem;
+    }
+    .closeButton {
+      width: 28px;
+      height: 28px;
+      padding: 0;
+      border-color: transparent;
+      background: transparent;
+      color: var(--muted);
+      font-size: 1.1rem;
+      line-height: 1;
+    }
+    .closeButton:hover:not(:disabled) {
+      background: rgba(255,255,255,0.06);
+      border-color: rgba(255,255,255,0.08);
+      color: var(--text);
+    }
+    .settingsScroller {
+      min-height: 0;
+      overflow-y: auto;
+      padding: 14px;
+      scrollbar-color: rgba(255,255,255,0.25) transparent;
+    }
+    .sidebarFooter {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      padding: 12px 14px;
+      border-top: 1px solid var(--line);
+      background: rgba(16, 20, 25, 0.98);
+    }
+    #app.settings-collapsed .sidebar {
+      bottom: auto;
+      width: auto;
+      display: block;
+      border: 0;
+      background: transparent;
+      box-shadow: none;
+    }
+    #app.settings-collapsed .sidebarTitle,
+    #app.settings-collapsed .settingsScroller,
+    #app.settings-collapsed .sidebarFooter {
+      display: none;
+    }
+    #app.settings-collapsed .sidebarHeader {
+      padding: 0;
+      border: 0;
+    }
+    #app.settings-collapsed .iconButton {
+      width: 38px;
+      height: 38px;
+      padding: 0;
+      background: rgba(16, 20, 25, 0.9);
+      border: 1px solid var(--line);
+      box-shadow: 0 12px 34px rgba(0,0,0,0.28);
+    }
+    h2 {
+      font-size: 0.82rem;
+      line-height: 1.25;
+      margin: 0 0 12px;
+      color: var(--muted);
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0;
+    }
+    label, input, button, select { font-size: 0.9rem; line-height: 1.35; }
     .muted { color: var(--muted); }
     .small { font-size: 0.84rem; color: var(--muted); }
-    .section { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--line); }
-    .row { display: grid; gap: 8px; margin: 10px 0; }
+    .section {
+      padding: 14px 0;
+      border-bottom: 1px solid var(--line);
+    }
+    .section:first-child { padding-top: 0; }
+    .section:last-child { border-bottom: 0; }
+    .row { display: grid; gap: 8px; margin: 10px 0 0; }
     .row.inline-2 { grid-template-columns: 1fr 1fr; }
+    .field {
+      display: grid;
+      gap: 6px;
+      margin: 0 0 12px;
+    }
+    .field:last-child { margin-bottom: 0; }
+    .fieldPair {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      gap: 10px;
+      align-items: start;
+    }
+    .fieldPair .field {
+      grid-template-rows: 1.25rem auto;
+      margin-bottom: 0;
+    }
+    .toggleRow {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin: 0 0 10px;
+      color: var(--muted);
+      font-weight: 650;
+    }
+    .toggleRow:last-child {
+      margin-bottom: 0;
+    }
+    .toggleRow input {
+      width: 18px;
+      height: 18px;
+      padding: 0;
+      accent-color: var(--accent-strong);
+      flex: 0 0 auto;
+    }
+    label {
+      color: var(--muted);
+      font-weight: 650;
+    }
     input, select, button {
-      width: 100%; border-radius: 12px; border: 1px solid var(--line);
-      background: rgba(255,255,255,0.05); color: var(--text); padding: 10px 12px;
+      width: 100%;
+      border-radius: 8px;
+      border: 1px solid var(--line);
+      background: var(--panel-soft);
+      color: var(--text);
+      padding: 9px 10px;
+      min-width: 0;
     }
-    button { cursor: pointer; font-weight: 600; }
-    button:hover:not(:disabled) { background: rgba(255,255,255,0.09); }
+    input[type="range"] {
+      padding: 0;
+      accent-color: var(--accent-strong);
+      background: transparent;
+      border: 0;
+    }
+    input[type="file"] {
+      font-size: 0.82rem;
+      background: rgba(255,255,255,0.04);
+    }
+    button {
+      cursor: pointer;
+      font-weight: 700;
+      transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+    }
+    button:hover:not(:disabled) {
+      background: rgba(125,211,252,0.12);
+      border-color: rgba(125,211,252,0.45);
+    }
+    button.primary {
+      background: var(--accent-strong);
+      border-color: var(--accent-strong);
+      color: #031018;
+    }
+    button.primary:hover:not(:disabled) {
+      background: var(--accent);
+      color: #031018;
+    }
+    button.danger:hover:not(:disabled) {
+      background: rgba(251,113,133,0.12);
+      border-color: rgba(251,113,133,0.55);
+      color: #fecdd3;
+    }
     #viewerDropzone {
-      border: 1px dashed rgba(255,255,255,0.25); border-radius: 16px; padding: 16px;
-      text-align: center; transition: 0.2s ease;
+      border: 1px dashed rgba(255,255,255,0.24);
+      border-radius: 8px;
+      padding: 14px;
+      background: rgba(255,255,255,0.035);
+      transition: 0.2s ease;
     }
-    #viewerDropzone.dragover { background: rgba(255,255,255,0.08); border-color: rgba(255,255,255,0.45); }
-    pre {
-      white-space: pre-wrap; margin: 0; padding: 12px; border-radius: 12px;
-      background: rgba(255,255,255,0.04); border: 1px solid var(--line); overflow: auto;
-      font-size: 0.85rem; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    #viewerDropzone.dragover {
+      background: rgba(125,211,252,0.1);
+      border-color: rgba(125,211,252,0.7);
     }
-    #viewerCanvasWrap { position: relative; min-height: 100vh; background: #02060d; overflow: hidden; }
+    .dropTitle {
+      display: block;
+      margin-bottom: 4px;
+      font-weight: 750;
+    }
+    #viewerCanvasWrap {
+      position: absolute;
+      inset: 0;
+      min-width: 0;
+      min-height: 0;
+      background: #020304;
+      overflow: hidden;
+    }
     #viewerCanvasWrap canvas { display: block; width: 100%; height: 100%; }
+    .fieldLabelRow {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .fieldValue {
+      color: var(--text);
+      font-size: 0.82rem;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+    .dualRange {
+      position: relative;
+      height: 28px;
+      margin-top: 10px;
+    }
+    .dualRange::before {
+      content: "";
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: 13px;
+      height: 2px;
+      border-radius: 999px;
+      background: rgba(255,255,255,0.18);
+    }
+    .dualRange input[type="range"] {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 28px;
+      margin: 0;
+      pointer-events: none;
+      appearance: none;
+      background: transparent;
+    }
+    .dualRange input[type="range"]::-webkit-slider-thumb {
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      border: 2px solid #031018;
+      background: var(--accent-strong);
+      pointer-events: auto;
+      appearance: none;
+      cursor: pointer;
+    }
+    .dualRange input[type="range"]::-moz-range-thumb {
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      border: 2px solid #031018;
+      background: var(--accent-strong);
+      pointer-events: auto;
+      cursor: pointer;
+    }
+    .dualRange input[type="range"]::-moz-range-track {
+      background: transparent;
+      border: 0;
+    }
     #viewerStats {
-      position: absolute; top: 14px; right: 14px; z-index: 10; min-width: 300px;
-      padding: 12px 14px; border-radius: 14px; border: 1px solid var(--line);
-      background: rgba(7, 17, 31, 0.82); backdrop-filter: blur(8px); color: var(--text);
+      position: absolute;
+      top: 14px;
+      right: 14px;
+      z-index: 10;
+      width: min(340px, calc(100% - 28px));
+      padding: 12px 14px;
+      border-radius: 8px;
+      border: 1px solid var(--line);
+      background: rgba(16, 20, 25, 0.84);
+      backdrop-filter: blur(8px);
+      color: var(--text);
+      font-size: 0.88rem;
+    }
+    #viewerStats.stats-collapsed {
+      width: auto;
+      padding: 0;
+      border: 0;
+      background: transparent;
+      backdrop-filter: none;
+    }
+    .statsToggle {
+      display: none;
+      width: 38px;
+      height: 38px;
+      padding: 0;
+      background: rgba(16, 20, 25, 0.9);
+      box-shadow: 0 12px 34px rgba(0,0,0,0.28);
+      font-style: italic;
+      font-family: Georgia, serif;
+      font-size: 1.05rem;
+    }
+    #viewerStats.stats-collapsed .statsToggle {
+      display: inline-grid;
+      place-items: center;
+    }
+    .statsBody {
+      display: block;
+      position: relative;
+      padding-right: 22px;
+    }
+    .statsBodyContent {
+      display: grid;
+      gap: 3px;
+    }
+    .statsClose {
+      position: absolute;
+      top: -5px;
+      right: -7px;
+    }
+    #viewerStats.stats-collapsed .statsBody {
+      display: none;
     }
     #loadingOverlay {
       position: absolute; inset: 0; display: none; align-items: center; justify-content: center;
@@ -69,7 +376,7 @@
     #loadingOverlay.active { display: flex; }
     .loadingCard {
       display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 18px 22px;
-      border-radius: 16px; border: 1px solid var(--line); background: rgba(9, 19, 35, 0.95); min-width: 220px;
+      border-radius: 8px; border: 1px solid var(--line); background: rgba(16, 20, 25, 0.95); min-width: 220px;
     }
     .spinner {
       width: 38px; height: 38px; border-radius: 50%; border: 4px solid rgba(255,255,255,0.15);
@@ -77,96 +384,154 @@
     }
     @keyframes spin { to { transform: rotate(360deg); } }
     @media (max-width: 980px) {
-      #app { grid-template-columns: 1fr; }
-      .sidebar { border-right: none; border-bottom: 1px solid var(--line); }
-      #viewerCanvasWrap { min-height: 60vh; }
+      .sidebar {
+        right: 10px;
+        left: 10px;
+        top: 10px;
+        bottom: 10px;
+        width: auto;
+      }
+      #app.settings-collapsed .sidebar {
+        right: auto;
+        bottom: auto;
+      }
+    }
+    @media (max-width: 560px) {
+      .fieldPair,
+      .row.inline-2,
+      .sidebarFooter {
+        grid-template-columns: 1fr;
+      }
+      #viewerStats {
+        top: 10px;
+        right: 10px;
+        width: calc(100% - 20px);
+      }
     }
   </style>
 </head>
 <body>
   <div id="app">
-    <aside class="sidebar">
-      <h1>DESI 3D Viewer</h1>
-      <p class="muted">Loads CSV with <code>RA,DEC,Z</code>, <code>RAdeg,DEdeg,Z</code>, <code>TARGET_RA,TARGET_DEC,Z</code>, or <code>X,Y,Z</code>.</p>
+    <aside class="sidebar" id="settingsPanel">
+      <header class="sidebarHeader">
+        <div class="sidebarTitle">
+          <h1>Cosmic Web Viewer</h1>
+        </div>
+        <button id="settingsToggle" class="iconButton closeButton" type="button" aria-label="Collapse settings panel" aria-expanded="true" title="Collapse settings panel">
+          <span id="settingsToggleIcon">&times;</span>
+        </button>
+      </header>
 
-      <div class="section">
-        <div id="viewerDropzone">
-          <strong>Drop CSV here</strong>
-          <div class="small">or choose a local CSV file</div>
-          <div class="row" style="margin-top:10px;"><input id="viewerFileInput" type="file" accept=".csv,text/csv" /></div>
-        </div>
-        <div class="row inline-2">
-          <button id="loadSampleBtn">Load built-in sample</button>
-          <button id="resetViewBtn">Reset camera</button>
-        </div>
+      <div class="settingsScroller">
+        <section class="section">
+          <h2>Data</h2>
+          <div id="viewerDropzone">
+            <span class="dropTitle">Drop CSV</span>
+            <div class="small">RA/DEC/Z or X/Y/Z</div>
+            <div class="row"><input id="viewerFileInput" type="file" accept=".csv,text/csv" /></div>
+          </div>
+          <div class="row inline-2">
+            <button id="loadSampleBtn" type="button">Load Sample</button>
+            <button id="resetViewBtn" type="button">Reset Camera</button>
+          </div>
+        </section>
+
+        <section class="section">
+          <h2>Render</h2>
+          <div class="field">
+            <div class="fieldLabelRow">
+              <label for="maxPoints">Maximum Points</label>
+              <span id="maxPointsValue" class="fieldValue">80,000</span>
+            </div>
+            <input id="maxPoints" type="range" min="1" max="80000" step="1000" value="80000" />
+          </div>
+          <div class="field">
+            <label for="pointSize">Point Size</label>
+            <input id="pointSize" type="number" min="0.05" max="10" step="0.05" value="0.35" />
+          </div>
+        </section>
+
+        <section class="section">
+          <h2>Filter</h2>
+          <div class="fieldPair">
+            <div class="field">
+              <label for="zMin">Minimum Z</label>
+              <input id="zMin" type="number" step="0.0001" value="0" />
+            </div>
+            <div class="field">
+              <label for="zMax">Maximum Z</label>
+              <input id="zMax" type="number" step="0.0001" value="0.1" />
+            </div>
+          </div>
+          <div class="dualRange" aria-label="Z range">
+            <input id="zMinRange" type="range" min="0" max="0.1" step="0.0001" value="0" aria-label="Minimum Z slider" />
+            <input id="zMaxRange" type="range" min="0" max="0.1" step="0.0001" value="0.1" aria-label="Maximum Z slider" />
+          </div>
+          <div class="field">
+            <label for="zInterpretation">Z Interpretation</label>
+            <select id="zInterpretation">
+              <option value="auto" selected>Auto-detect</option>
+              <option value="redshift">Redshift</option>
+              <option value="velocity_kms">Velocity (km/s)</option>
+              <option value="cartesian">Cartesian coordinate</option>
+            </select>
+          </div>
+        </section>
+
+        <section class="section">
+          <h2>Appearance</h2>
+          <div class="field">
+            <label for="colorMode">Color By</label>
+            <select id="colorMode">
+              <option value="distance">Distance</option>
+              <option value="redshift">Z value</option>
+              <option value="declination">Declination</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="distanceBoost">Far Brightness</label>
+            <input id="distanceBoost" type="range" min="1" max="6" step="0.1" value="2.2" />
+          </div>
+        </section>
+
+        <section class="section">
+          <h2>Overlays</h2>
+          <label class="toggleRow" for="showAxis">
+            <span>Center Axis</span>
+            <input id="showAxis" type="checkbox" checked />
+          </label>
+          <label class="toggleRow" for="showDistanceGuides">
+            <span>Distance Guides</span>
+            <input id="showDistanceGuides" type="checkbox" />
+          </label>
+          <label class="toggleRow" for="showCmbSphere">
+            <span>CMB Sphere</span>
+            <input id="showCmbSphere" type="checkbox" />
+          </label>
+        </section>
       </div>
 
-      <div class="section">
-        <label for="maxPoints">Maximum plotted points</label>
-        <input id="maxPoints" type="number" min="1000" max="10000000" step="1000" value="80000" />
-
-        <label for="pointSize">Point size</label>
-        <input id="pointSize" type="number" min="0.05" max="10" step="0.05" value="0.35" />
-
-        <label for="zMin">Minimum Z</label>
-        <input id="zMin" type="number" step="0.0001" value="0" />
-
-        <label for="zMax">Maximum Z</label>
-        <input id="zMax" type="number" step="0.0001" value="0.1" />
-
-        <label for="zInterpretation">Interpret Z column as</label>
-        <select id="zInterpretation">
-          <option value="auto" selected>Auto-detect</option>
-          <option value="redshift">Redshift</option>
-          <option value="velocity_kms">Velocity (km/s)</option>
-          <option value="cartesian">Cartesian Z coordinate</option>
-        </select>
-
-        <label for="colorMode">Color by</label>
-        <select id="colorMode">
-          <option value="distance">Distance</option>
-          <option value="redshift">Z value</option>
-          <option value="declination">Declination</option>
-        </select>
-
-        <label for="distanceBoost">Far-point brightness boost</label>
-        <input id="distanceBoost" type="number" min="1" max="6" step="0.1" value="2.2" />
-
-        <div class="row inline-2">
-          <button id="renderBtn">Render</button>
-          <button id="clearViewerBtn">Clear</button>
-        </div>
-      </div>
-
-      <div class="section">
-        <h2>Notes</h2>
-        <pre>This fixes the "2 points only" issue.
-
-Cause:
-Your exported Z values are velocities like 2471, 6179, 12702,
-but the viewer was filtering with zMax = 2.0 as if Z were redshift.
-So almost every row got filtered out.
-
-Now the viewer can auto-detect whether Z is:
-- redshift (e.g. 0.023)
-- velocity in km/s (e.g. 6179)
-- Cartesian Z coordinate
-
-For your 2M++ CSV:
-- either export true redshift values
-- or keep using velocity and set interpretation to Auto or Velocity.</pre>
+      <div class="sidebarFooter">
+        <button id="renderBtn" class="primary" type="button">Render</button>
+        <button id="clearViewerBtn" class="danger" type="button">Clear</button>
       </div>
     </aside>
 
     <main id="viewerCanvasWrap">
       <div id="loadingOverlay"><div class="loadingCard"><div class="spinner"></div><div id="loadingText">Loading CSV…</div></div></div>
       <div id="viewerStats">
-        <div><strong>Status:</strong> <span id="viewerStatus">Waiting for data</span></div>
-        <div><strong>Rows loaded:</strong> <span id="rowsLoaded">0</span></div>
-        <div><strong>Points shown:</strong> <span id="pointsShown">0</span></div>
-        <div><strong>Mode:</strong> <span id="modeLabel">None</span></div>
-        <div><strong>Z interpretation:</strong> <span id="zModeLabel">Unknown</span></div>
-        <div><strong>Detected Z range:</strong> <span id="zRangeLabel">—</span></div>
+        <button id="statsToggle" class="statsToggle" type="button" aria-label="Expand info panel" aria-expanded="true" title="Expand info panel">i</button>
+        <div id="statsBody" class="statsBody">
+          <button id="statsClose" class="closeButton statsClose" type="button" aria-label="Collapse info panel" title="Collapse info panel">&times;</button>
+          <div class="statsBodyContent">
+            <div><strong>Status:</strong> <span id="viewerStatus">Waiting for data</span></div>
+            <div><strong>Rows loaded:</strong> <span id="rowsLoaded">0</span></div>
+            <div><strong>Points shown:</strong> <span id="pointsShown">0</span></div>
+            <div><strong>Mode:</strong> <span id="modeLabel">None</span></div>
+            <div><strong>Z interpretation:</strong> <span id="zModeLabel">Unknown</span></div>
+            <div><strong>Detected Z range:</strong> <span id="zRangeLabel">—</span></div>
+          </div>
+        </div>
       </div>
     </main>
   </div>
@@ -177,14 +542,30 @@ For your 2M++ CSV:
     (function () {
       'use strict';
       const LIGHT_SPEED_KM_S = 299792.458;
+      const CMB_REDSHIFT = 1089;
       const viewerStatusEl = document.getElementById('viewerStatus');
       const rowsLoadedEl = document.getElementById('rowsLoaded');
       const pointsShownEl = document.getElementById('pointsShown');
       const modeLabelEl = document.getElementById('modeLabel');
       const zModeLabelEl = document.getElementById('zModeLabel');
       const zRangeLabelEl = document.getElementById('zRangeLabel');
+      const maxPointsInput = document.getElementById('maxPoints');
+      const maxPointsValueEl = document.getElementById('maxPointsValue');
+      const zMinInput = document.getElementById('zMin');
+      const zMaxInput = document.getElementById('zMax');
+      const zMinRange = document.getElementById('zMinRange');
+      const zMaxRange = document.getElementById('zMaxRange');
+      const showAxisInput = document.getElementById('showAxis');
+      const showDistanceGuidesInput = document.getElementById('showDistanceGuides');
+      const showCmbSphereInput = document.getElementById('showCmbSphere');
+      const appEl = document.getElementById('app');
       const viewerWrap = document.getElementById('viewerCanvasWrap');
       const viewerFileInput = document.getElementById('viewerFileInput');
+      const settingsToggle = document.getElementById('settingsToggle');
+      const settingsToggleIcon = document.getElementById('settingsToggleIcon');
+      const viewerStats = document.getElementById('viewerStats');
+      const statsToggle = document.getElementById('statsToggle');
+      const statsClose = document.getElementById('statsClose');
       const loadingOverlay = document.getElementById('loadingOverlay');
       const loadingText = document.getElementById('loadingText');
 
@@ -203,7 +584,12 @@ For your 2M++ CSV:
       controls.target.set(0, 0, 0);
       controls.update();
       scene.add(new THREE.AmbientLight(0xffffff, 1.0));
-      scene.add(new THREE.AxesHelper(80));
+      const axisHelper = new THREE.AxesHelper(80);
+      scene.add(axisHelper);
+      const distanceGuides = new THREE.Group();
+      scene.add(distanceGuides);
+      let cmbSphere = null;
+      let cmbTextureLoading = false;
 
       let rawRows = [];
       let pointCloud = null;
@@ -211,11 +597,253 @@ For your 2M++ CSV:
       let zInterpretationUsed = 'unknown';
       let detectedZMin = null;
       let detectedZMax = null;
+      let currentDistanceScale = 220 / 1000;
+      let currentMaxDistanceMpc = 1000;
 
       function setViewerStatus(text) { viewerStatusEl.textContent = text; }
       function showLoading(text) { loadingText.textContent = text || 'Loading…'; loadingOverlay.classList.add('active'); }
       function hideLoading() { loadingOverlay.classList.remove('active'); }
       function resetCamera() { camera.position.set(0, 120, 320); controls.target.set(0, 0, 0); controls.update(); }
+      function makeGuideCircle(radius, plane, material) {
+        const points = [];
+        const segments = 192;
+        for (let i = 0; i < segments; i++) {
+          const angle = (i / segments) * Math.PI * 2;
+          const x = Math.cos(angle) * radius;
+          const y = Math.sin(angle) * radius;
+          if (plane === "xy") points.push(new THREE.Vector3(x, y, 0));
+          else if (plane === "xz") points.push(new THREE.Vector3(x, 0, y));
+          else points.push(new THREE.Vector3(0, x, y));
+        }
+        const geometry = new THREE.BufferGeometry().setFromPoints(points);
+        return new THREE.LineLoop(geometry, material);
+      }
+      function makeTextSprite(text) {
+        const canvas = document.createElement('canvas');
+        canvas.width = 256;
+        canvas.height = 64;
+        const ctx = canvas.getContext('2d');
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        ctx.font = '600 28px Inter, system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = 'rgba(5, 6, 7, 0.68)';
+        ctx.fillRect(0, 10, canvas.width, 44);
+        ctx.fillStyle = '#e8f0ff';
+        ctx.fillText(text, canvas.width / 2, canvas.height / 2 + 1);
+        const texture = new THREE.CanvasTexture(canvas);
+        texture.needsUpdate = true;
+        const material = new THREE.SpriteMaterial({
+          map: texture,
+          transparent: true,
+          depthWrite: false,
+          depthTest: false
+        });
+        const sprite = new THREE.Sprite(material);
+        sprite.scale.set(34, 8.5, 1);
+        return sprite;
+      }
+      function formatDistanceLabel(distanceMpc) {
+        if (distanceMpc >= 1000) {
+          const value = distanceMpc / 1000;
+          return `${value >= 10 ? value.toFixed(0) : value.toFixed(1)} Gpc`;
+        }
+        return `${Math.round(distanceMpc).toLocaleString()} Mpc`;
+      }
+      function niceDistanceStep(maxDistanceMpc) {
+        const raw = Math.max(1, maxDistanceMpc / 5);
+        const exponent = Math.floor(Math.log10(raw));
+        const base = Math.pow(10, exponent);
+        for (const multiplier of [1, 2, 2.5, 5, 10]) {
+          const candidate = multiplier * base;
+          if (raw <= candidate) return candidate;
+        }
+        return 10 * base;
+      }
+      function clearDistanceGuides() {
+        const materials = new Set();
+        const textures = new Set();
+        distanceGuides.traverse(function (object) {
+          if (object.geometry) object.geometry.dispose();
+          if (object.material) {
+            materials.add(object.material);
+            if (object.material.map) textures.add(object.material.map);
+          }
+        });
+        distanceGuides.clear();
+        textures.forEach(texture => texture.dispose());
+        materials.forEach(material => material.dispose());
+      }
+      function updateDistanceGuides(maxDistanceMpc, distanceScale) {
+        currentMaxDistanceMpc = Math.max(1, Number(maxDistanceMpc) || 1);
+        currentDistanceScale = Math.max(0.000001, Number(distanceScale) || 1);
+        clearDistanceGuides();
+
+        const stepMpc = niceDistanceStep(currentMaxDistanceMpc);
+        const maxGuideMpc = Math.floor(currentMaxDistanceMpc / stepMpc) * stepMpc;
+        const planes = ["xy", "xz", "yz"];
+        for (let distanceMpc = stepMpc; distanceMpc <= maxGuideMpc + stepMpc * 0.001; distanceMpc += stepMpc) {
+          const radius = distanceMpc * currentDistanceScale;
+          const material = new THREE.LineBasicMaterial({
+            color: distanceMpc === maxGuideMpc ? 0x7dd3fc : 0x8fa3b8,
+            transparent: true,
+            opacity: distanceMpc === maxGuideMpc ? 0.3 : 0.18,
+            depthWrite: false
+          });
+          for (const plane of planes) {
+            const circle = makeGuideCircle(radius, plane, material);
+            circle.renderOrder = -1;
+            distanceGuides.add(circle);
+          }
+          const label = makeTextSprite(formatDistanceLabel(distanceMpc));
+          label.position.set(radius, 0, 0);
+          distanceGuides.add(label);
+        }
+        distanceGuides.visible = showDistanceGuidesInput.checked;
+        updateCmbSphereScale();
+      }
+      function updateCameraFarForRadius(radius) {
+        const neededFar = Math.max(100000, radius * 1.25, 1000);
+        if (camera.far < neededFar) {
+          camera.far = neededFar;
+          camera.updateProjectionMatrix();
+        }
+      }
+      function updateCmbSphereScale() {
+        const radius = CMB_DISTANCE_MPC * currentDistanceScale;
+        updateCameraFarForRadius(radius);
+        if (cmbSphere) {
+          cmbSphere.scale.setScalar(radius);
+        }
+      }
+      function ensureCmbSphere() {
+        if (cmbSphere || cmbTextureLoading) return;
+        cmbTextureLoading = true;
+        const loader = new THREE.TextureLoader();
+        loader.load(
+          "data/Planck_CMB_Rectangular_4k.jpg",
+          function (texture) {
+            cmbTextureLoading = false;
+            if (THREE.sRGBEncoding) texture.encoding = THREE.sRGBEncoding;
+            texture.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+            const geometry = new THREE.SphereGeometry(1, 96, 48);
+            const material = new THREE.MeshBasicMaterial({
+              map: texture,
+              side: THREE.DoubleSide,
+              transparent: true,
+              opacity: 0.28,
+              depthTest: false,
+              depthWrite: false
+            });
+            cmbSphere = new THREE.Mesh(geometry, material);
+            cmbSphere.renderOrder = -100;
+            cmbSphere.visible = showCmbSphereInput.checked;
+            updateCmbSphereScale();
+            scene.add(cmbSphere);
+            setViewerStatus(`CMB sphere loaded at ${formatDistanceLabel(CMB_DISTANCE_MPC)}`);
+          },
+          undefined,
+          function () {
+            cmbTextureLoading = false;
+            showCmbSphereInput.checked = false;
+            setViewerStatus("Could not load data/Planck_CMB_Rectangular_4k.jpg");
+          }
+        );
+      }
+      function updateOverlayVisibility() {
+        axisHelper.visible = showAxisInput.checked;
+        distanceGuides.visible = showDistanceGuidesInput.checked;
+        if (showCmbSphereInput.checked) ensureCmbSphere();
+        if (cmbSphere) cmbSphere.visible = showCmbSphereInput.checked;
+      }
+      function formatCount(value) { return Math.max(0, Math.round(Number(value) || 0)).toLocaleString(); }
+      function maxPointStep(rowCount) {
+        return 1;
+      }
+      function updateMaxPointsLabel() {
+        const max = Number(maxPointsInput.max) || 0;
+        maxPointsValueEl.textContent = `${formatCount(maxPointsInput.value)} / ${formatCount(max)}`;
+      }
+      function updateMaxPointsControl(rowCount, resetValue) {
+        const max = Math.max(1, Math.round(Number(rowCount) || 1));
+        const previous = Number(maxPointsInput.value) || 80000;
+        maxPointsInput.max = String(max);
+        maxPointsInput.step = String(maxPointStep(max));
+        maxPointsInput.value = String(resetValue ? Math.min(80000, max) : Math.min(previous, max));
+        updateMaxPointsLabel();
+      }
+      function formatZValue(value, step) {
+        const numeric = Number(value);
+        if (!Number.isFinite(numeric)) return "0";
+        return numeric.toFixed(8).replace(/\.?0+$/, "");
+      }
+      function zRangeStep(minValue, maxValue) {
+        const span = Math.abs(maxValue - minValue);
+        if (!Number.isFinite(span) || span <= 0) return 0.0001;
+        if (span <= 1) return 0.0001;
+        if (span <= 100) return 0.01;
+        return Math.max(0.01, Math.round(span / 1000));
+      }
+      function setZRangeBounds(minValue, maxValue) {
+        let min = Number(minValue);
+        let max = Number(maxValue);
+        if (!Number.isFinite(min)) min = 0;
+        if (!Number.isFinite(max)) max = min + 0.0001;
+        if (max < min) [min, max] = [max, min];
+        if (max === min) max = min + 0.0001;
+
+        const step = zRangeStep(min, max);
+        for (const input of [zMinInput, zMaxInput, zMinRange, zMaxRange]) {
+          input.min = String(min);
+          input.max = String(max);
+          input.step = String(step);
+        }
+        zMinInput.value = formatZValue(min, step);
+        zMaxInput.value = formatZValue(max, step);
+        zMinRange.value = zMinInput.value;
+        zMaxRange.value = zMaxInput.value;
+      }
+      function syncZRangeFromNumbers(changed) {
+        const step = Number(zMinInput.step) || 0.0001;
+        let min = Number(zMinInput.value);
+        let max = Number(zMaxInput.value);
+        const lowerBound = Number(zMinInput.min);
+        const upperBound = Number(zMaxInput.max);
+        if (!Number.isFinite(min)) min = lowerBound;
+        if (!Number.isFinite(max)) max = upperBound;
+        min = Math.max(lowerBound, Math.min(upperBound, min));
+        max = Math.max(lowerBound, Math.min(upperBound, max));
+        if (min > max) {
+          if (changed === "min") min = max;
+          else max = min;
+        }
+        zMinInput.value = formatZValue(min, step);
+        zMaxInput.value = formatZValue(max, step);
+        zMinRange.value = zMinInput.value;
+        zMaxRange.value = zMaxInput.value;
+      }
+      function syncZNumbersFromRange(changed) {
+        const step = Number(zMinRange.step) || 0.0001;
+        let min = Number(zMinRange.value);
+        let max = Number(zMaxRange.value);
+        if (min > max) {
+          if (changed === "min") min = max;
+          else max = min;
+        }
+        zMinRange.value = formatZValue(min, step);
+        zMaxRange.value = formatZValue(max, step);
+        zMinInput.value = zMinRange.value;
+        zMaxInput.value = zMaxRange.value;
+      }
+      function resizeViewer() {
+        const width = Math.max(1, viewerWrap.clientWidth), height = Math.max(1, viewerWrap.clientHeight);
+        camera.aspect = width / height;
+        camera.updateProjectionMatrix();
+        renderer.setSize(width, height);
+        if (pointCloud && pointCloud.material && pointCloud.material.uniforms && pointCloud.material.uniforms.pointSize) {
+          pointCloud.material.uniforms.pointSize.value = (Number(document.getElementById('pointSize').value) || 0.35) * (window.devicePixelRatio || 1);
+        }
+      }
 
       function splitCSVLine(line) {
         const out = []; let current = ''; let inQuotes = false;
@@ -384,8 +1012,7 @@ For your 2M++ CSV:
           minZ = Math.min(minZ, rows[i].z);
           maxZ = Math.max(maxZ, rows[i].z);
         }
-        document.getElementById('zMin').value = Math.max(0, minZ).toFixed(4);
-        document.getElementById('zMax').value = maxZ.toFixed(4);
+        setZRangeBounds(Math.max(0, minZ), maxZ);
       }
 
       function autoAdjustCartesianInputs(rows) {
@@ -394,8 +1021,7 @@ For your 2M++ CSV:
           minV = Math.min(minV, rows[i].z);
           maxV = Math.max(maxV, rows[i].z);
         }
-        document.getElementById('zMin').value = minV.toFixed(4);
-        document.getElementById('zMax').value = maxV.toFixed(4);
+        setZRangeBounds(minV, maxV);
       }
 
       function comovingDistanceMpc(z, steps) {
@@ -410,6 +1036,7 @@ For your 2M++ CSV:
         }
         return (c / H0) * integral;
       }
+      const CMB_DISTANCE_MPC = comovingDistanceMpc(CMB_REDSHIFT, 2048);
 
       function sphericalToCartesian(raDeg, decDeg, r) {
         const ra = raDeg * Math.PI / 180;
@@ -458,10 +1085,11 @@ For your 2M++ CSV:
 
       function renderRows() {
         if (!rawRows.length) { setViewerStatus('No data loaded'); return; }
-        const maxPoints = Number(document.getElementById('maxPoints').value) || 80000;
+        const maxPoints = Number(maxPointsInput.value) || rawRows.length || 1;
         const pointSize = Number(document.getElementById('pointSize').value) || 0.35;
-        const zMin = Number(document.getElementById('zMin').value);
-        const zMax = Number(document.getElementById('zMax').value);
+        syncZRangeFromNumbers("max");
+        const zMin = Number(zMinInput.value);
+        const zMax = Number(zMaxInput.value);
         const colorMode = document.getElementById('colorMode').value;
         const distanceBoost = Number(document.getElementById('distanceBoost').value) || 2.2;
 
@@ -488,6 +1116,7 @@ For your 2M++ CSV:
           const d = comovingDistanceMpc(row.z); maxR = Math.max(maxR, d); return d;
         });
         const scale = maxR > 0 ? 220 / maxR : 1;
+        updateDistanceGuides(maxR || currentMaxDistanceMpc, scale);
 
         for (let i = 0; i < sampled.length; i++) {
           let p, t = 0;
@@ -558,6 +1187,8 @@ For your 2M++ CSV:
         rawRows = []; coordinateMode = 'spherical'; zInterpretationUsed = 'unknown';
         rowsLoadedEl.textContent = '0'; pointsShownEl.textContent = '0';
         modeLabelEl.textContent = 'None'; zModeLabelEl.textContent = 'Unknown'; zRangeLabelEl.textContent = '—';
+        updateMaxPointsControl(80000, true);
+        updateDistanceGuides(1000, 220 / 1000);
         disposePointCloud(); setViewerStatus('Cleared');
       }
 
@@ -565,6 +1196,7 @@ For your 2M++ CSV:
         showLoading('Loading CSV…'); setViewerStatus('Loading CSV…');
         await new Promise(resolve => setTimeout(resolve, 30));
         rawRows = await parseViewerCSVFile(file);
+        updateMaxPointsControl(rawRows.length, true);
         rowsLoadedEl.textContent = String(rawRows.length);
         setViewerStatus('Loaded ' + rawRows.length.toLocaleString() + ' rows');
         showLoading('Rendering points…');
@@ -574,6 +1206,27 @@ For your 2M++ CSV:
 
       const sampleCSV = ['RA,DEC,Z','25.4,-89.33,2471','347.23,-88.99,6179','216.84,-87.77,2306','235.88,-87.68,12702','264.42,-87.13,13580','265.66,-87.03,13496','263.95,-87.0,12987','120.5,-30.3,8500','180.4,15.2,4200','210.7,33.1,11100'].join('\n');
 
+      settingsToggle.addEventListener('click', function () {
+        const collapsed = appEl.classList.toggle('settings-collapsed');
+        settingsToggle.setAttribute('aria-expanded', String(!collapsed));
+        settingsToggle.setAttribute('aria-label', collapsed ? 'Expand settings panel' : 'Collapse settings panel');
+        settingsToggle.setAttribute('title', collapsed ? 'Expand settings panel' : 'Collapse settings panel');
+        settingsToggleIcon.innerHTML = collapsed ? '&#9881;' : '&times;';
+      });
+      function setStatsCollapsed(collapsed) {
+        viewerStats.classList.toggle('stats-collapsed', collapsed);
+        statsToggle.setAttribute('aria-expanded', String(!collapsed));
+      }
+      statsToggle.addEventListener('click', function () { setStatsCollapsed(false); });
+      statsClose.addEventListener('click', function () { setStatsCollapsed(true); });
+      maxPointsInput.addEventListener('input', updateMaxPointsLabel);
+      zMinInput.addEventListener('input', function () { syncZRangeFromNumbers("min"); });
+      zMaxInput.addEventListener('input', function () { syncZRangeFromNumbers("max"); });
+      zMinRange.addEventListener('input', function () { syncZNumbersFromRange("min"); });
+      zMaxRange.addEventListener('input', function () { syncZNumbersFromRange("max"); });
+      showAxisInput.addEventListener('change', updateOverlayVisibility);
+      showDistanceGuidesInput.addEventListener('change', updateOverlayVisibility);
+      showCmbSphereInput.addEventListener('change', updateOverlayVisibility);
       viewerFileInput.addEventListener('change', async function (e) {
         const file = e.target.files && e.target.files[0]; if (!file) return;
         try { await handleViewerFile(file); } catch (err) { hideLoading(); setViewerStatus(err.message || 'Failed to load CSV'); }
@@ -596,12 +1249,12 @@ For your 2M++ CSV:
       document.getElementById('loadSampleBtn').addEventListener('click', async function () {
         try {
           showLoading('Loading sample…'); await new Promise(resolve => setTimeout(resolve, 30));
-          rawRows = parseViewerCSV(sampleCSV); rowsLoadedEl.textContent = String(rawRows.length);
+          rawRows = parseViewerCSV(sampleCSV); updateMaxPointsControl(rawRows.length, true); rowsLoadedEl.textContent = String(rawRows.length);
           setViewerStatus('Loaded built-in sample'); showLoading('Rendering sample…');
           await new Promise(resolve => setTimeout(resolve, 30)); renderRows(); hideLoading();
         } catch (err) { hideLoading(); setViewerStatus(err.message || 'Failed to load sample'); }
       });
-      document.getElementById('pointSize').addEventListener('change', function () {
+      document.getElementById('pointSize').addEventListener('input', function () {
         if (pointCloud && pointCloud.material && pointCloud.material.uniforms && pointCloud.material.uniforms.pointSize) {
           pointCloud.material.uniforms.pointSize.value = (Number(this.value) || 0.35) * (window.devicePixelRatio || 1);
         }
@@ -618,13 +1271,12 @@ For your 2M++ CSV:
       });
       function animate() { requestAnimationFrame(animate); controls.update(); renderer.render(scene, camera); }
       animate();
-      window.addEventListener('resize', function () {
-        const width = Math.max(1, viewerWrap.clientWidth), height = Math.max(1, viewerWrap.clientHeight);
-        camera.aspect = width / height; camera.updateProjectionMatrix(); renderer.setSize(width, height);
-        if (pointCloud && pointCloud.material && pointCloud.material.uniforms && pointCloud.material.uniforms.pointSize) {
-          pointCloud.material.uniforms.pointSize.value = (Number(document.getElementById('pointSize').value) || 0.35) * (window.devicePixelRatio || 1);
-        }
-      });
+      window.addEventListener('resize', resizeViewer);
+      updateDistanceGuides(currentMaxDistanceMpc, currentDistanceScale);
+      updateOverlayVisibility();
+      updateMaxPointsControl(80000, true);
+      setZRangeBounds(0, 0.1);
+      resizeViewer();
       resetCamera();
     })();
   </script>
