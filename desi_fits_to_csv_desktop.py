@@ -18,6 +18,9 @@ except Exception as exc:  # pragma: no cover
 
 
 LIGHT_SPEED_KM_S = 299792.458
+H0_KM_S_MPC = 70.0
+OMEGA_M = 0.3
+OMEGA_L = 0.7
 
 COLUMN_ALIASES = {
     "RA": ("RA", "TARGET_RA", "RADEG", "RA_DEG", "PLUG_RA", "ALPHA_J2000"),
@@ -44,6 +47,7 @@ class ExportJob:
     skip_missing_columns: bool
     add_derived_z: bool
     derived_z_source: str
+    export_point_cloud: bool
 
 
 @dataclass(frozen=True)
@@ -58,6 +62,27 @@ class FileExportResult:
     written_total: int
     rows_written: int
     header_written: bool
+
+
+def comoving_distance_mpc(z: float, steps: int = 128) -> float:
+    if not math.isfinite(z) or z <= 0:
+        return 0.0
+    dz = z / steps
+    integral = 0.0
+    for idx in range(steps):
+        z_mid = (idx + 0.5) * dz
+        ez = math.sqrt(OMEGA_M * (1 + z_mid) ** 3 + OMEGA_L)
+        integral += dz / ez
+    return (LIGHT_SPEED_KM_S / H0_KM_S_MPC) * integral
+
+
+def spherical_to_cartesian(ra_deg: float, dec_deg: float, radius: float) -> tuple[float, float, float]:
+    ra = math.radians(ra_deg)
+    dec = math.radians(dec_deg)
+    x = radius * math.cos(dec) * math.cos(ra)
+    y = radius * math.sin(dec)
+    z = radius * math.cos(dec) * math.sin(ra)
+    return x, y, z
 
 
 class BatchFitsToCsvApp:
@@ -82,6 +107,7 @@ class BatchFitsToCsvApp:
         self.combine_files = tk.BooleanVar(value=True)
         self.skip_missing_columns = tk.BooleanVar(value=False)
         self.add_derived_z = tk.BooleanVar(value=True)
+        self.export_point_cloud = tk.BooleanVar(value=False)
         self.derived_z_source = tk.StringVar(value="Auto")
         self.status_text = tk.StringVar(value="Choose one or more FITS files to begin.")
         self.progress_text = tk.StringVar(value="Idle")
@@ -172,6 +198,11 @@ class BatchFitsToCsvApp:
         ).grid(row=0, column=8, padx=(0, 8))
         ttk.Button(opts, text="Choose output…", command=self.choose_output).grid(row=0, column=9, padx=(0, 8))
         ttk.Label(opts, textvariable=self.output_path).grid(row=0, column=10, sticky="ew")
+        ttk.Checkbutton(
+            opts,
+            text="Export point cloud X/Y/Z",
+            variable=self.export_point_cloud,
+        ).grid(row=1, column=0, columnspan=3, sticky="w", pady=(8, 0))
 
         lower = ttk.Panedwindow(outer, orient=tk.VERTICAL)
         lower.grid(row=2, column=0, sticky="nsew", pady=(12, 0))
@@ -323,9 +354,8 @@ class BatchFitsToCsvApp:
                             entries.append({"index": idx, "name": name, "rows": rows, "columns": cols})
                             self.info_text.insert(
                                 "end",
-                                f"  #{idx} {name}: {rows:,} rows | columns: {', '.join(cols[:18])}"
-                                + (f" ... +{len(cols) - 18} more" if len(cols) > 18 else "")
-                                + "\n",
+                                f"  #{idx} {name}: {rows:,} rows | {len(cols)} columns\n"
+                                f"    columns: {', '.join(cols)}\n",
                             )
                     self.info_text.insert("end", "\n")
                     self.file_hdu_info[path] = entries
@@ -468,6 +498,7 @@ class BatchFitsToCsvApp:
             skip_missing_columns=self.skip_missing_columns.get(),
             add_derived_z=self.add_derived_z.get(),
             derived_z_source=self.derived_z_source.get(),
+            export_point_cloud=self.export_point_cloud.get(),
         )
 
     def start_export(self) -> None:
@@ -622,6 +653,39 @@ class BatchFitsToCsvApp:
 
         return specs, missing
 
+    def _row_value(self, row: object, spec: ColumnSpec) -> object:
+        if spec.derive_from_velocity:
+            source_value = row[spec.source_name]
+            if hasattr(source_value, "tolist"):
+                source_value = source_value.tolist()
+            if isinstance(source_value, bytes):
+                source_value = source_value.decode("utf-8", errors="replace")
+            try:
+                return float(source_value) / LIGHT_SPEED_KM_S
+            except Exception:
+                return math.nan
+
+        value = row[spec.source_name]
+        if hasattr(value, "tolist"):
+            value = value.tolist()
+        if isinstance(value, bytes):
+            value = value.decode("utf-8", errors="replace")
+        return value
+
+    def _point_cloud_row(self, row: object, specs_by_output: dict[str, ColumnSpec]) -> list[float] | None:
+        try:
+            ra = float(self._row_value(row, specs_by_output["RA"]))
+            dec = float(self._row_value(row, specs_by_output["DEC"]))
+            redshift = float(self._row_value(row, specs_by_output["Z"]))
+        except Exception:
+            return None
+        if not all(math.isfinite(value) for value in (ra, dec, redshift)):
+            return None
+
+        distance_mpc = comoving_distance_mpc(redshift)
+        x, y, z = spherical_to_cartesian(ra, dec, distance_mpc)
+        return [x, y, z, distance_mpc, redshift]
+
     def _export_one_file(
         self,
         *,
@@ -637,9 +701,11 @@ class BatchFitsToCsvApp:
                 raise ValueError(f"Selected HDU does not contain a table in {path.name}.")
 
             available_columns = list(table.dtype.names)
+            requested_columns = ("RA", "DEC", "Z") if job.export_point_cloud else job.selected_columns
+            common_columns = () if job.export_point_cloud else job.common_columns
             column_specs, missing = self._build_column_specs(
-                requested_columns=job.selected_columns,
-                common_columns=job.common_columns,
+                requested_columns=requested_columns,
+                common_columns=common_columns,
                 available_columns=available_columns,
                 add_derived_z=job.add_derived_z,
                 derived_z_source=job.derived_z_source,
@@ -653,16 +719,22 @@ class BatchFitsToCsvApp:
 
             wrote_header = False
             if job.include_header and not header_written:
-                writer.writerow([spec.output_name for spec in column_specs])
+                if job.export_point_cloud:
+                    writer.writerow(["X", "Y", "Z", "DISTANCE_MPC", "REDSHIFT"])
+                else:
+                    writer.writerow([spec.output_name for spec in column_specs])
                 wrote_header = True
 
             total_rows = len(table)
             self.progress_queue.put(("log", f"Reading {path.name}: {total_rows:,} rows"))
+            if job.export_point_cloud:
+                self.progress_queue.put(("log", f"Exporting point cloud coordinates from RA/DEC/Z in {path.name}"))
             for spec in column_specs:
                 if spec.derive_from_velocity:
                     self.progress_queue.put(("log", f"Deriving {spec.output_name} from {spec.source_name} in {path.name}"))
             buffer: list[list[object]] = []
             rows_written = 0
+            specs_by_output = {spec.output_name.upper(): spec for spec in column_specs}
 
             for start in range(0, total_rows, job.sample_step * job.chunk_size):
                 if self.stop_requested.is_set():
@@ -672,25 +744,12 @@ class BatchFitsToCsvApp:
                     if job.row_limit > 0 and written_total >= job.row_limit:
                         break
                     row = table[row_index]
-                    out_row: list[object] = []
-                    for spec in column_specs:
-                        if spec.derive_from_velocity:
-                            source_value = row[spec.source_name]
-                            if hasattr(source_value, "tolist"):
-                                source_value = source_value.tolist()
-                            if isinstance(source_value, bytes):
-                                source_value = source_value.decode("utf-8", errors="replace")
-                            try:
-                                value = float(source_value) / LIGHT_SPEED_KM_S
-                            except Exception:
-                                value = math.nan
-                        else:
-                            value = row[spec.source_name]
-                            if hasattr(value, "tolist"):
-                                value = value.tolist()
-                            if isinstance(value, bytes):
-                                value = value.decode("utf-8", errors="replace")
-                        out_row.append(value)
+                    if job.export_point_cloud:
+                        out_row = self._point_cloud_row(row, specs_by_output)
+                        if out_row is None:
+                            continue
+                    else:
+                        out_row = [self._row_value(row, spec) for spec in column_specs]
                     buffer.append(out_row)
                     written_total += 1
                     rows_written += 1

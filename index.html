@@ -99,7 +99,7 @@
     }
     .sidebarFooter {
       display: grid;
-      grid-template-columns: 1fr 1fr;
+      grid-template-columns: 1fr 1fr 1fr;
       gap: 8px;
       padding: 12px 14px;
       border-top: 1px solid var(--line);
@@ -513,6 +513,7 @@
 
       <div class="sidebarFooter">
         <button id="renderBtn" class="primary" type="button">Render</button>
+        <button id="exportViewerBtn" type="button">Export</button>
         <button id="clearViewerBtn" class="danger" type="button">Clear</button>
       </div>
     </aside>
@@ -558,6 +559,7 @@
       const showAxisInput = document.getElementById('showAxis');
       const showDistanceGuidesInput = document.getElementById('showDistanceGuides');
       const showCmbSphereInput = document.getElementById('showCmbSphere');
+      const exportViewerBtn = document.getElementById('exportViewerBtn');
       const appEl = document.getElementById('app');
       const viewerWrap = document.getElementById('viewerCanvasWrap');
       const viewerFileInput = document.getElementById('viewerFileInput');
@@ -1012,7 +1014,7 @@
           minZ = Math.min(minZ, rows[i].z);
           maxZ = Math.max(maxZ, rows[i].z);
         }
-        setZRangeBounds(Math.max(0, minZ), maxZ);
+        setZRangeBounds(minZ, maxZ);
       }
 
       function autoAdjustCartesianInputs(rows) {
@@ -1057,6 +1059,67 @@
         for (let i = 0; i < maxPoints; i++) sampled.push(rows[Math.floor(i * step)]);
         return sampled;
       }
+      function currentFilteredRows() {
+        syncZRangeFromNumbers("max");
+        const zMin = Number(zMinInput.value);
+        const zMax = Number(zMaxInput.value);
+        return rawRows.filter(row => {
+          const value = coordinateMode === 'cartesian' ? row.z : row.z;
+          return value >= zMin && value <= zMax;
+        });
+      }
+      function currentSampledRows() {
+        const maxPoints = Number(maxPointsInput.value) || rawRows.length || 1;
+        return downsample(currentFilteredRows(), maxPoints);
+      }
+      function csvCell(value) {
+        if (value === null || value === undefined) return "";
+        if (typeof value === "number") return Number.isFinite(value) ? String(value) : "";
+        const text = String(value);
+        return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+      }
+      function downloadTextFile(filename, text, mimeType) {
+        const blob = new Blob([text], { type: mimeType });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = filename;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        URL.revokeObjectURL(url);
+      }
+      function exportCurrentPointCloud() {
+        if (!rawRows.length) {
+          setViewerStatus('No data loaded');
+          return;
+        }
+        const sampled = currentSampledRows();
+        if (!sampled.length) {
+          setViewerStatus('No rows matched the current filter');
+          return;
+        }
+
+        const lines = [];
+        if (coordinateMode === 'cartesian') {
+          lines.push(['X', 'Y', 'Z', 'DISTANCE'].join(','));
+          for (const row of sampled) {
+            const distance = Math.sqrt(row.x * row.x + row.y * row.y + row.z * row.z);
+            lines.push([row.x, row.y, row.z, distance].map(csvCell).join(','));
+          }
+        } else {
+          lines.push(['X', 'Y', 'Z', 'DISTANCE_MPC', 'REDSHIFT', 'RA', 'DEC'].join(','));
+          for (const row of sampled) {
+            const distance = comovingDistanceMpc(row.z);
+            const point = sphericalToCartesian(row.ra, row.dec, distance);
+            lines.push([point.x, point.y, point.z, distance, row.z, row.ra, row.dec].map(csvCell).join(','));
+          }
+        }
+
+        const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
+        downloadTextFile(`cosmic_web_point_cloud_${stamp}.csv`, lines.join('\n'), 'text/csv;charset=utf-8');
+        setViewerStatus(`Exported ${sampled.length.toLocaleString()} point-cloud rows`);
+      }
 
       function makeCircleTexture(size = 64) {
         const canvas = document.createElement('canvas');
@@ -1087,16 +1150,12 @@
         if (!rawRows.length) { setViewerStatus('No data loaded'); return; }
         const maxPoints = Number(maxPointsInput.value) || rawRows.length || 1;
         const pointSize = Number(document.getElementById('pointSize').value) || 0.35;
-        syncZRangeFromNumbers("max");
-        const zMin = Number(zMinInput.value);
-        const zMax = Number(zMaxInput.value);
         const colorMode = document.getElementById('colorMode').value;
         const distanceBoost = Number(document.getElementById('distanceBoost').value) || 2.2;
 
-        const filtered = rawRows.filter(r => {
-          const value = coordinateMode === 'cartesian' ? r.z : r.z;
-          return value >= zMin && value <= zMax;
-        });
+        const filtered = currentFilteredRows();
+        const zMin = Number(zMinInput.value);
+        const zMax = Number(zMaxInput.value);
 
         if (!filtered.length) {
           disposePointCloud(); pointsShownEl.textContent = '0'; setViewerStatus('No rows matched the current filter'); return;
@@ -1243,6 +1302,9 @@
       });
       document.getElementById('renderBtn').addEventListener('click', function () {
         try { renderRows(); } catch (err) { setViewerStatus(err.message || 'Failed to render'); }
+      });
+      exportViewerBtn.addEventListener('click', function () {
+        try { exportCurrentPointCloud(); } catch (err) { setViewerStatus(err.message || 'Failed to export'); }
       });
       document.getElementById('clearViewerBtn').addEventListener('click', clearViewer);
       document.getElementById('resetViewBtn').addEventListener('click', resetCamera);
