@@ -509,6 +509,18 @@
             <input id="showCmbSphere" type="checkbox" />
           </label>
         </section>
+
+        <section class="section">
+          <h2>Export</h2>
+          <div class="field">
+            <label for="exportFormat">Format</label>
+            <select id="exportFormat">
+              <option value="csv" selected>CSV point cloud</option>
+              <option value="ply">PLY point cloud</option>
+              <option value="xyz">XYZ text</option>
+            </select>
+          </div>
+        </section>
       </div>
 
       <div class="sidebarFooter">
@@ -559,6 +571,7 @@
       const showAxisInput = document.getElementById('showAxis');
       const showDistanceGuidesInput = document.getElementById('showDistanceGuides');
       const showCmbSphereInput = document.getElementById('showCmbSphere');
+      const exportFormatInput = document.getElementById('exportFormat');
       const exportViewerBtn = document.getElementById('exportViewerBtn');
       const appEl = document.getElementById('app');
       const viewerWrap = document.getElementById('viewerCanvasWrap');
@@ -1089,36 +1102,99 @@
         link.remove();
         URL.revokeObjectURL(url);
       }
+      function currentExportPoints() {
+        const sampled = currentSampledRows();
+        if (coordinateMode === 'cartesian') {
+          return sampled.map(row => ({
+            x: row.x,
+            y: row.y,
+            z: row.z,
+            distance: Math.sqrt(row.x * row.x + row.y * row.y + row.z * row.z),
+            redshift: null,
+            ra: null,
+            dec: null
+          }));
+        }
+        return sampled.map(row => {
+          const distance = comovingDistanceMpc(row.z);
+          const point = sphericalToCartesian(row.ra, row.dec, distance);
+          return {
+            x: point.x,
+            y: point.y,
+            z: point.z,
+            distance,
+            redshift: row.z,
+            ra: row.ra,
+            dec: row.dec
+          };
+        });
+      }
+      function serializePointCloudCsv(points) {
+        const lines = [];
+        if (coordinateMode === 'cartesian') {
+          lines.push(['X', 'Y', 'Z', 'DISTANCE'].join(','));
+          for (const point of points) {
+            lines.push([point.x, point.y, point.z, point.distance].map(csvCell).join(','));
+          }
+        } else {
+          lines.push(['X', 'Y', 'Z', 'DISTANCE_MPC', 'REDSHIFT', 'RA', 'DEC'].join(','));
+          for (const point of points) {
+            lines.push([point.x, point.y, point.z, point.distance, point.redshift, point.ra, point.dec].map(csvCell).join(','));
+          }
+        }
+        return lines.join('\n');
+      }
+      function serializePointCloudXyz(points) {
+        return points.map(point => [point.x, point.y, point.z].map(csvCell).join(' ')).join('\n');
+      }
+      function serializePointCloudPly(points) {
+        const includeSkyColumns = coordinateMode !== 'cartesian';
+        const header = [
+          'ply',
+          'format ascii 1.0',
+          'comment Exported by Cosmic Web Viewer',
+          'comment Coordinates are in comoving Mpc for RA/DEC/Z sources',
+          `element vertex ${points.length}`,
+          'property double x',
+          'property double y',
+          'property double z',
+          'property double distance_mpc'
+        ];
+        if (includeSkyColumns) {
+          header.push('property double redshift');
+          header.push('property double ra_deg');
+          header.push('property double dec_deg');
+        }
+        header.push('end_header');
+
+        const rows = points.map(point => {
+          const values = [point.x, point.y, point.z, point.distance];
+          if (includeSkyColumns) values.push(point.redshift, point.ra, point.dec);
+          return values.map(value => Number.isFinite(value) ? String(value) : 'nan').join(' ');
+        });
+        return header.concat(rows).join('\n');
+      }
       function exportCurrentPointCloud() {
         if (!rawRows.length) {
           setViewerStatus('No data loaded');
           return;
         }
-        const sampled = currentSampledRows();
-        if (!sampled.length) {
+        const points = currentExportPoints();
+        if (!points.length) {
           setViewerStatus('No rows matched the current filter');
           return;
         }
 
-        const lines = [];
-        if (coordinateMode === 'cartesian') {
-          lines.push(['X', 'Y', 'Z', 'DISTANCE'].join(','));
-          for (const row of sampled) {
-            const distance = Math.sqrt(row.x * row.x + row.y * row.y + row.z * row.z);
-            lines.push([row.x, row.y, row.z, distance].map(csvCell).join(','));
-          }
-        } else {
-          lines.push(['X', 'Y', 'Z', 'DISTANCE_MPC', 'REDSHIFT', 'RA', 'DEC'].join(','));
-          for (const row of sampled) {
-            const distance = comovingDistanceMpc(row.z);
-            const point = sphericalToCartesian(row.ra, row.dec, distance);
-            lines.push([point.x, point.y, point.z, distance, row.z, row.ra, row.dec].map(csvCell).join(','));
-          }
-        }
-
+        const format = exportFormatInput.value;
         const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
-        downloadTextFile(`cosmic_web_point_cloud_${stamp}.csv`, lines.join('\n'), 'text/csv;charset=utf-8');
-        setViewerStatus(`Exported ${sampled.length.toLocaleString()} point-cloud rows`);
+        if (format === 'ply') {
+          downloadTextFile(`cosmic_web_point_cloud_${stamp}.ply`, serializePointCloudPly(points), 'application/octet-stream');
+        } else if (format === 'xyz') {
+          downloadTextFile(`cosmic_web_point_cloud_${stamp}.xyz`, serializePointCloudXyz(points), 'text/plain;charset=utf-8');
+        } else {
+          downloadTextFile(`cosmic_web_point_cloud_${stamp}.csv`, serializePointCloudCsv(points), 'text/csv;charset=utf-8');
+        }
+        setViewerStatus(`Exported ${points.length.toLocaleString()} ${format.toUpperCase()} point-cloud rows`);
       }
 
       function makeCircleTexture(size = 64) {
