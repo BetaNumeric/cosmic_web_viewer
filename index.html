@@ -1,0 +1,632 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DESI 3D Viewer — Fixed Z Handling</title>
+  <style>
+    :root {
+      --bg: #07111f;
+      --panel: rgba(9, 19, 35, 0.92);
+      --text: #e8f0ff;
+      --muted: #9db0d0;
+      --line: rgba(255,255,255,0.12);
+    }
+    * { box-sizing: border-box; }
+    html, body { height: 100%; }
+    body {
+      margin: 0;
+      font-family: Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: radial-gradient(circle at top left, #10223f 0%, #07111f 40%, #02060d 100%);
+      color: var(--text);
+    }
+    #app {
+      display: grid;
+      grid-template-columns: 380px 1fr;
+      min-height: 100vh;
+    }
+    .sidebar {
+      padding: 18px;
+      border-right: 1px solid var(--line);
+      background: var(--panel);
+      overflow: auto;
+    }
+    h1 { font-size: 1.3rem; margin: 0 0 10px; }
+    h2 { font-size: 1rem; margin: 0 0 10px; }
+    p, li, label, input, button, select { font-size: 0.95rem; line-height: 1.45; }
+    .muted { color: var(--muted); }
+    .small { font-size: 0.84rem; color: var(--muted); }
+    .section { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--line); }
+    .row { display: grid; gap: 8px; margin: 10px 0; }
+    .row.inline-2 { grid-template-columns: 1fr 1fr; }
+    input, select, button {
+      width: 100%; border-radius: 12px; border: 1px solid var(--line);
+      background: rgba(255,255,255,0.05); color: var(--text); padding: 10px 12px;
+    }
+    button { cursor: pointer; font-weight: 600; }
+    button:hover:not(:disabled) { background: rgba(255,255,255,0.09); }
+    #viewerDropzone {
+      border: 1px dashed rgba(255,255,255,0.25); border-radius: 16px; padding: 16px;
+      text-align: center; transition: 0.2s ease;
+    }
+    #viewerDropzone.dragover { background: rgba(255,255,255,0.08); border-color: rgba(255,255,255,0.45); }
+    pre {
+      white-space: pre-wrap; margin: 0; padding: 12px; border-radius: 12px;
+      background: rgba(255,255,255,0.04); border: 1px solid var(--line); overflow: auto;
+      font-size: 0.85rem; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+    #viewerCanvasWrap { position: relative; min-height: 100vh; background: #02060d; overflow: hidden; }
+    #viewerCanvasWrap canvas { display: block; width: 100%; height: 100%; }
+    #viewerStats {
+      position: absolute; top: 14px; right: 14px; z-index: 10; min-width: 300px;
+      padding: 12px 14px; border-radius: 14px; border: 1px solid var(--line);
+      background: rgba(7, 17, 31, 0.82); backdrop-filter: blur(8px); color: var(--text);
+    }
+    #loadingOverlay {
+      position: absolute; inset: 0; display: none; align-items: center; justify-content: center;
+      background: rgba(2, 6, 13, 0.72); z-index: 20; backdrop-filter: blur(3px);
+    }
+    #loadingOverlay.active { display: flex; }
+    .loadingCard {
+      display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 18px 22px;
+      border-radius: 16px; border: 1px solid var(--line); background: rgba(9, 19, 35, 0.95); min-width: 220px;
+    }
+    .spinner {
+      width: 38px; height: 38px; border-radius: 50%; border: 4px solid rgba(255,255,255,0.15);
+      border-top-color: #9cd1ff; animation: spin 0.9s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    @media (max-width: 980px) {
+      #app { grid-template-columns: 1fr; }
+      .sidebar { border-right: none; border-bottom: 1px solid var(--line); }
+      #viewerCanvasWrap { min-height: 60vh; }
+    }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <aside class="sidebar">
+      <h1>DESI 3D Viewer</h1>
+      <p class="muted">Loads CSV with <code>RA,DEC,Z</code>, <code>RAdeg,DEdeg,Z</code>, <code>TARGET_RA,TARGET_DEC,Z</code>, or <code>X,Y,Z</code>.</p>
+
+      <div class="section">
+        <div id="viewerDropzone">
+          <strong>Drop CSV here</strong>
+          <div class="small">or choose a local CSV file</div>
+          <div class="row" style="margin-top:10px;"><input id="viewerFileInput" type="file" accept=".csv,text/csv" /></div>
+        </div>
+        <div class="row inline-2">
+          <button id="loadSampleBtn">Load built-in sample</button>
+          <button id="resetViewBtn">Reset camera</button>
+        </div>
+      </div>
+
+      <div class="section">
+        <label for="maxPoints">Maximum plotted points</label>
+        <input id="maxPoints" type="number" min="1000" max="10000000" step="1000" value="80000" />
+
+        <label for="pointSize">Point size</label>
+        <input id="pointSize" type="number" min="0.05" max="10" step="0.05" value="0.35" />
+
+        <label for="zMin">Minimum Z</label>
+        <input id="zMin" type="number" step="0.0001" value="0" />
+
+        <label for="zMax">Maximum Z</label>
+        <input id="zMax" type="number" step="0.0001" value="0.1" />
+
+        <label for="zInterpretation">Interpret Z column as</label>
+        <select id="zInterpretation">
+          <option value="auto" selected>Auto-detect</option>
+          <option value="redshift">Redshift</option>
+          <option value="velocity_kms">Velocity (km/s)</option>
+          <option value="cartesian">Cartesian Z coordinate</option>
+        </select>
+
+        <label for="colorMode">Color by</label>
+        <select id="colorMode">
+          <option value="distance">Distance</option>
+          <option value="redshift">Z value</option>
+          <option value="declination">Declination</option>
+        </select>
+
+        <label for="distanceBoost">Far-point brightness boost</label>
+        <input id="distanceBoost" type="number" min="1" max="6" step="0.1" value="2.2" />
+
+        <div class="row inline-2">
+          <button id="renderBtn">Render</button>
+          <button id="clearViewerBtn">Clear</button>
+        </div>
+      </div>
+
+      <div class="section">
+        <h2>Notes</h2>
+        <pre>This fixes the "2 points only" issue.
+
+Cause:
+Your exported Z values are velocities like 2471, 6179, 12702,
+but the viewer was filtering with zMax = 2.0 as if Z were redshift.
+So almost every row got filtered out.
+
+Now the viewer can auto-detect whether Z is:
+- redshift (e.g. 0.023)
+- velocity in km/s (e.g. 6179)
+- Cartesian Z coordinate
+
+For your 2M++ CSV:
+- either export true redshift values
+- or keep using velocity and set interpretation to Auto or Velocity.</pre>
+      </div>
+    </aside>
+
+    <main id="viewerCanvasWrap">
+      <div id="loadingOverlay"><div class="loadingCard"><div class="spinner"></div><div id="loadingText">Loading CSV…</div></div></div>
+      <div id="viewerStats">
+        <div><strong>Status:</strong> <span id="viewerStatus">Waiting for data</span></div>
+        <div><strong>Rows loaded:</strong> <span id="rowsLoaded">0</span></div>
+        <div><strong>Points shown:</strong> <span id="pointsShown">0</span></div>
+        <div><strong>Mode:</strong> <span id="modeLabel">None</span></div>
+        <div><strong>Z interpretation:</strong> <span id="zModeLabel">Unknown</span></div>
+        <div><strong>Detected Z range:</strong> <span id="zRangeLabel">—</span></div>
+      </div>
+    </main>
+  </div>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+  <script>
+    (function () {
+      'use strict';
+      const LIGHT_SPEED_KM_S = 299792.458;
+      const viewerStatusEl = document.getElementById('viewerStatus');
+      const rowsLoadedEl = document.getElementById('rowsLoaded');
+      const pointsShownEl = document.getElementById('pointsShown');
+      const modeLabelEl = document.getElementById('modeLabel');
+      const zModeLabelEl = document.getElementById('zModeLabel');
+      const zRangeLabelEl = document.getElementById('zRangeLabel');
+      const viewerWrap = document.getElementById('viewerCanvasWrap');
+      const viewerFileInput = document.getElementById('viewerFileInput');
+      const loadingOverlay = document.getElementById('loadingOverlay');
+      const loadingText = document.getElementById('loadingText');
+
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x02060d);
+      const camera = new THREE.PerspectiveCamera(60, Math.max(1, viewerWrap.clientWidth) / Math.max(1, viewerWrap.clientHeight), 0.01, 100000);
+      camera.position.set(0, 120, 320);
+      const renderer = new THREE.WebGLRenderer({ antialias: true });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setSize(Math.max(1, viewerWrap.clientWidth), Math.max(1, viewerWrap.clientHeight));
+      renderer.sortObjects = false;
+      viewerWrap.appendChild(renderer.domElement);
+      const controls = new THREE.OrbitControls(camera, renderer.domElement);
+      controls.enableDamping = true;
+      controls.dampingFactor = 0.06;
+      controls.target.set(0, 0, 0);
+      controls.update();
+      scene.add(new THREE.AmbientLight(0xffffff, 1.0));
+      scene.add(new THREE.AxesHelper(80));
+
+      let rawRows = [];
+      let pointCloud = null;
+      let coordinateMode = 'spherical';
+      let zInterpretationUsed = 'unknown';
+      let detectedZMin = null;
+      let detectedZMax = null;
+
+      function setViewerStatus(text) { viewerStatusEl.textContent = text; }
+      function showLoading(text) { loadingText.textContent = text || 'Loading…'; loadingOverlay.classList.add('active'); }
+      function hideLoading() { loadingOverlay.classList.remove('active'); }
+      function resetCamera() { camera.position.set(0, 120, 320); controls.target.set(0, 0, 0); controls.update(); }
+
+      function splitCSVLine(line) {
+        const out = []; let current = ''; let inQuotes = false;
+        for (let i = 0; i < line.length; i++) {
+          const ch = line[i];
+          if (ch === '"') {
+            if (inQuotes && line[i + 1] === '"') { current += '"'; i += 1; }
+            else { inQuotes = !inQuotes; }
+          } else if (ch === ',' && !inQuotes) {
+            out.push(current); current = '';
+          } else {
+            current += ch;
+          }
+        }
+        out.push(current);
+        return out;
+      }
+
+      function detectZInterpretation(zSummary, forcedMode, isCartesian) {
+        if (isCartesian) return 'cartesian';
+        if (forcedMode === 'redshift') return 'redshift';
+        if (forcedMode === 'velocity_kms') return 'velocity_kms';
+        return zSummary.maxAbs > 10 ? 'velocity_kms' : 'redshift';
+      }
+
+      function buildCSVSchema(headerLine) {
+        const headers = splitCSVLine(headerLine).map(h => h.trim().toLowerCase());
+        const raIdx = headers.findIndex(h => ['ra', 'target_ra', 'radeg'].includes(h));
+        const decIdx = headers.findIndex(h => ['dec', 'target_dec', 'dedeg'].includes(h));
+        const zIdx = headers.findIndex(h => ['z', 'redshift', 'z_not4clus', 'vcmb', 'hv'].includes(h));
+        const xIdx = headers.indexOf('x');
+        const yIdx = headers.indexOf('y');
+        const zCartIdx = headers.indexOf('z');
+        const hasXYZ = xIdx !== -1 && yIdx !== -1 && zCartIdx !== -1 && (raIdx === -1 || decIdx === -1);
+        if (!hasXYZ && (raIdx === -1 || decIdx === -1 || zIdx === -1)) {
+          throw new Error('CSV must contain RA/DEC/Z, RAdeg/DEdeg/Z, TARGET_RA/TARGET_DEC/Z, or X/Y/Z columns.');
+        }
+        return { raIdx, decIdx, zIdx, xIdx, yIdx, zCartIdx, hasXYZ };
+      }
+
+      function appendCSVDataLine(line, schema, rows) {
+        if (!line.trim()) return;
+        const parts = splitCSVLine(line);
+        if (schema.hasXYZ) {
+          const x = Number(parts[schema.xIdx]);
+          const y = Number(parts[schema.yIdx]);
+          const z = Number(parts[schema.zCartIdx]);
+          if (Number.isFinite(x) && Number.isFinite(y) && Number.isFinite(z)) {
+            rows.push({ x, y, z });
+          }
+        } else {
+          const ra = Number(parts[schema.raIdx]);
+          const dec = Number(parts[schema.decIdx]);
+          const zRaw = Number(parts[schema.zIdx]);
+          if (Number.isFinite(ra) && Number.isFinite(dec) && Number.isFinite(zRaw)) {
+            rows.push({ ra, dec, zRaw, z: zRaw });
+          }
+        }
+      }
+
+      function summarizeZ(rows, isCartesian) {
+        let min = Infinity, max = -Infinity, maxAbs = 0;
+        for (let i = 0; i < rows.length; i++) {
+          const value = isCartesian ? rows[i].z : rows[i].zRaw;
+          min = Math.min(min, value);
+          max = Math.max(max, value);
+          maxAbs = Math.max(maxAbs, Math.abs(value));
+        }
+        return { min, max, maxAbs };
+      }
+
+      function applyZInterpretationToRows(rows, isCartesian, autoAdjust) {
+        const zSummary = summarizeZ(rows, isCartesian);
+        const forcedMode = document.getElementById('zInterpretation').value;
+        const zMode = detectZInterpretation(zSummary, forcedMode, isCartesian);
+        zInterpretationUsed = zMode;
+        zModeLabelEl.textContent = zMode;
+        detectedZMin = zSummary.min;
+        detectedZMax = zSummary.max;
+        zRangeLabelEl.textContent = `${detectedZMin.toLocaleString()} to ${detectedZMax.toLocaleString()}`;
+
+        if (!isCartesian) {
+          for (let i = 0; i < rows.length; i++) {
+            rows[i].z = zMode === 'velocity_kms' ? rows[i].zRaw / LIGHT_SPEED_KM_S : rows[i].zRaw;
+          }
+          if (autoAdjust) autoAdjustZInputs(rows);
+        } else if (autoAdjust) {
+          autoAdjustCartesianInputs(rows);
+        }
+      }
+
+      function finishParsedRows(rows, hasXYZ) {
+        if (!rows.length) throw new Error('No valid numeric rows found.');
+
+        coordinateMode = hasXYZ ? 'cartesian' : 'spherical';
+        modeLabelEl.textContent = hasXYZ ? 'Cartesian X/Y/Z' : 'RA/DEC/Z';
+        applyZInterpretationToRows(rows, hasXYZ, true);
+        return rows;
+      }
+
+      function parseViewerCSV(text) {
+        const cleaned = String(text || '').trim();
+        if (!cleaned) throw new Error('CSV appears empty.');
+        const lines = cleaned.split(/\r?\n/).filter(Boolean);
+        if (lines.length < 2) throw new Error('CSV appears empty.');
+        const schema = buildCSVSchema(lines[0]);
+        const rows = [];
+        for (let i = 1; i < lines.length; i++) {
+          appendCSVDataLine(lines[i], schema, rows);
+        }
+        return finishParsedRows(rows, schema.hasXYZ);
+      }
+
+      async function parseViewerCSVFile(file) {
+        if (!file.stream || typeof TextDecoder === 'undefined') {
+          return parseViewerCSV(await file.text());
+        }
+
+        const reader = file.stream().getReader();
+        const decoder = new TextDecoder();
+        let buffer = '';
+        let schema = null;
+        let parsedLines = 0;
+        let lastStatusAt = 0;
+        const rows = [];
+
+        function consumeLine(line) {
+          const cleanLine = line.endsWith('\r') ? line.slice(0, -1) : line;
+          if (!cleanLine.trim()) return;
+          if (!schema) {
+            schema = buildCSVSchema(cleanLine);
+          } else {
+            appendCSVDataLine(cleanLine, schema, rows);
+          }
+          parsedLines += 1;
+        }
+
+        while (true) {
+          const result = await reader.read();
+          if (result.done) {
+            buffer += decoder.decode();
+          } else {
+            buffer += decoder.decode(result.value, { stream: true });
+          }
+
+          const lines = buffer.split('\n');
+          buffer = result.done ? '' : lines.pop();
+          for (let i = 0; i < lines.length; i++) consumeLine(lines[i]);
+
+          if (parsedLines - lastStatusAt >= 50000) {
+            lastStatusAt = parsedLines;
+            setViewerStatus('Parsed ' + rows.length.toLocaleString() + ' valid rows');
+            await new Promise(resolve => setTimeout(resolve, 0));
+          }
+          if (result.done) break;
+        }
+
+        if (buffer.trim()) consumeLine(buffer);
+        if (!schema) throw new Error('CSV appears empty.');
+        return finishParsedRows(rows, schema.hasXYZ);
+      }
+
+      function autoAdjustZInputs(rows) {
+        let minZ = Infinity, maxZ = -Infinity;
+        for (let i = 0; i < rows.length; i++) {
+          minZ = Math.min(minZ, rows[i].z);
+          maxZ = Math.max(maxZ, rows[i].z);
+        }
+        document.getElementById('zMin').value = Math.max(0, minZ).toFixed(4);
+        document.getElementById('zMax').value = maxZ.toFixed(4);
+      }
+
+      function autoAdjustCartesianInputs(rows) {
+        let minV = Infinity, maxV = -Infinity;
+        for (let i = 0; i < rows.length; i++) {
+          minV = Math.min(minV, rows[i].z);
+          maxV = Math.max(maxV, rows[i].z);
+        }
+        document.getElementById('zMin').value = minV.toFixed(4);
+        document.getElementById('zMax').value = maxV.toFixed(4);
+      }
+
+      function comovingDistanceMpc(z, steps) {
+        const nSteps = Number.isFinite(steps) && steps > 0 ? Math.floor(steps) : 128;
+        const c = LIGHT_SPEED_KM_S, H0 = 70.0, omegaM = 0.3, omegaL = 0.7;
+        if (z <= 0) return 0;
+        const dz = z / nSteps; let integral = 0;
+        for (let i = 0; i < nSteps; i++) {
+          const zMid = (i + 0.5) * dz;
+          const ez = Math.sqrt(omegaM * Math.pow(1 + zMid, 3) + omegaL);
+          integral += dz / ez;
+        }
+        return (c / H0) * integral;
+      }
+
+      function sphericalToCartesian(raDeg, decDeg, r) {
+        const ra = raDeg * Math.PI / 180;
+        const dec = decDeg * Math.PI / 180;
+        return { x: r * Math.cos(dec) * Math.cos(ra), y: r * Math.sin(dec), z: r * Math.cos(dec) * Math.sin(ra) };
+      }
+
+      function colorForValue(t) {
+        const clamped = Math.max(0, Math.min(1, t));
+        const color = new THREE.Color();
+        color.setHSL(0.68 - clamped * 0.55, 0.85, 0.68);
+        return color;
+      }
+
+      function downsample(rows, maxPoints) {
+        if (rows.length <= maxPoints) return rows.slice();
+        const step = rows.length / maxPoints, sampled = [];
+        for (let i = 0; i < maxPoints; i++) sampled.push(rows[Math.floor(i * step)]);
+        return sampled;
+      }
+
+      function makeCircleTexture(size = 64) {
+        const canvas = document.createElement('canvas');
+        canvas.width = size; canvas.height = size;
+        const ctx = canvas.getContext('2d');
+        const center = size / 2, radius = size * 0.32;
+        ctx.clearRect(0, 0, size, size);
+        ctx.beginPath(); ctx.arc(center, center, radius, 0, Math.PI * 2); ctx.closePath();
+        ctx.fillStyle = '#ffffff'; ctx.fill();
+        const texture = new THREE.CanvasTexture(canvas); texture.needsUpdate = true; return texture;
+      }
+      const circleTexture = makeCircleTexture();
+
+      function disposePointCloud() {
+        if (!pointCloud) return;
+        scene.remove(pointCloud);
+        if (pointCloud.geometry) pointCloud.geometry.dispose();
+        if (pointCloud.material) pointCloud.material.dispose();
+        pointCloud = null;
+      }
+
+      function brightenDistanceFactor(normalizedDistance, boost) {
+        const gamma = 1 / Math.max(1, boost);
+        return Math.pow(Math.max(0, Math.min(1, normalizedDistance)), gamma);
+      }
+
+      function renderRows() {
+        if (!rawRows.length) { setViewerStatus('No data loaded'); return; }
+        const maxPoints = Number(document.getElementById('maxPoints').value) || 80000;
+        const pointSize = Number(document.getElementById('pointSize').value) || 0.35;
+        const zMin = Number(document.getElementById('zMin').value);
+        const zMax = Number(document.getElementById('zMax').value);
+        const colorMode = document.getElementById('colorMode').value;
+        const distanceBoost = Number(document.getElementById('distanceBoost').value) || 2.2;
+
+        const filtered = rawRows.filter(r => {
+          const value = coordinateMode === 'cartesian' ? r.z : r.z;
+          return value >= zMin && value <= zMax;
+        });
+
+        if (!filtered.length) {
+          disposePointCloud(); pointsShownEl.textContent = '0'; setViewerStatus('No rows matched the current filter'); return;
+        }
+
+        const sampled = downsample(filtered, maxPoints);
+        disposePointCloud();
+
+        const positions = new Float32Array(sampled.length * 3);
+        const colors = new Float32Array(sampled.length * 3);
+        const alphas = new Float32Array(sampled.length);
+        let maxR = 0;
+        const distances = sampled.map(row => {
+          if (coordinateMode === 'cartesian') {
+            const d = Math.sqrt(row.x * row.x + row.y * row.y + row.z * row.z); maxR = Math.max(maxR, d); return d;
+          }
+          const d = comovingDistanceMpc(row.z); maxR = Math.max(maxR, d); return d;
+        });
+        const scale = maxR > 0 ? 220 / maxR : 1;
+
+        for (let i = 0; i < sampled.length; i++) {
+          let p, t = 0;
+          if (coordinateMode === 'cartesian') {
+            p = { x: sampled[i].x * scale, y: sampled[i].y * scale, z: sampled[i].z * scale };
+            t = maxR > 0 ? distances[i] / maxR : 0;
+          } else {
+            p = sphericalToCartesian(sampled[i].ra, sampled[i].dec, distances[i] * scale);
+            if (colorMode === 'distance') t = maxR > 0 ? distances[i] / maxR : 0;
+            else if (colorMode === 'redshift') t = zMax > zMin ? (sampled[i].z - zMin) / (zMax - zMin) : 0.5;
+            else t = (sampled[i].dec + 90) / 180;
+          }
+          positions[i * 3] = p.x; positions[i * 3 + 1] = p.y; positions[i * 3 + 2] = p.z;
+          const c = colorForValue(t);
+          const brightness = 0.55 + 0.45 * brightenDistanceFactor(maxR > 0 ? distances[i] / maxR : 0, distanceBoost);
+          colors[i * 3] = Math.min(1, c.r * brightness);
+          colors[i * 3 + 1] = Math.min(1, c.g * brightness);
+          colors[i * 3 + 2] = Math.min(1, c.b * brightness);
+          alphas[i] = 1.0;
+        }
+
+        const geometry = new THREE.BufferGeometry();
+        geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+        geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+        geometry.setAttribute('alpha', new THREE.BufferAttribute(alphas, 1));
+        const material = new THREE.ShaderMaterial({
+          transparent: true,
+          depthWrite: false,
+          depthTest: true,
+          uniforms: {
+            pointSize: { value: pointSize * (window.devicePixelRatio || 1) },
+            pointTexture: { value: circleTexture }
+          },
+          vertexColors: true,
+          vertexShader: `
+            attribute float alpha;
+            varying vec3 vColor;
+            varying float vAlpha;
+            uniform float pointSize;
+            void main() {
+              vColor = color;
+              vAlpha = alpha;
+              vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+              gl_Position = projectionMatrix * mvPosition;
+              gl_PointSize = pointSize;
+            }
+          `,
+          fragmentShader: `
+            uniform sampler2D pointTexture;
+            varying vec3 vColor;
+            varying float vAlpha;
+            void main() {
+              vec4 tex = texture2D(pointTexture, gl_PointCoord);
+              if (tex.a < 0.1) discard;
+              gl_FragColor = vec4(vColor, vAlpha * tex.a);
+            }
+          `
+        });
+        pointCloud = new THREE.Points(geometry, material);
+        pointCloud.frustumCulled = false;
+        scene.add(pointCloud);
+        rowsLoadedEl.textContent = String(rawRows.length);
+        pointsShownEl.textContent = String(sampled.length);
+        setViewerStatus('Rendered ' + sampled.length.toLocaleString() + ' points');
+      }
+
+      function clearViewer() {
+        rawRows = []; coordinateMode = 'spherical'; zInterpretationUsed = 'unknown';
+        rowsLoadedEl.textContent = '0'; pointsShownEl.textContent = '0';
+        modeLabelEl.textContent = 'None'; zModeLabelEl.textContent = 'Unknown'; zRangeLabelEl.textContent = '—';
+        disposePointCloud(); setViewerStatus('Cleared');
+      }
+
+      async function handleViewerFile(file) {
+        showLoading('Loading CSV…'); setViewerStatus('Loading CSV…');
+        await new Promise(resolve => setTimeout(resolve, 30));
+        rawRows = await parseViewerCSVFile(file);
+        rowsLoadedEl.textContent = String(rawRows.length);
+        setViewerStatus('Loaded ' + rawRows.length.toLocaleString() + ' rows');
+        showLoading('Rendering points…');
+        await new Promise(resolve => setTimeout(resolve, 30));
+        renderRows(); hideLoading();
+      }
+
+      const sampleCSV = ['RA,DEC,Z','25.4,-89.33,2471','347.23,-88.99,6179','216.84,-87.77,2306','235.88,-87.68,12702','264.42,-87.13,13580','265.66,-87.03,13496','263.95,-87.0,12987','120.5,-30.3,8500','180.4,15.2,4200','210.7,33.1,11100'].join('\n');
+
+      viewerFileInput.addEventListener('change', async function (e) {
+        const file = e.target.files && e.target.files[0]; if (!file) return;
+        try { await handleViewerFile(file); } catch (err) { hideLoading(); setViewerStatus(err.message || 'Failed to load CSV'); }
+      });
+      ['dragenter', 'dragover'].forEach(function (eventName) {
+        document.getElementById('viewerDropzone').addEventListener(eventName, function (e) { e.preventDefault(); e.currentTarget.classList.add('dragover'); });
+      });
+      ['dragleave', 'drop'].forEach(function (eventName) {
+        document.getElementById('viewerDropzone').addEventListener(eventName, function (e) { e.preventDefault(); e.currentTarget.classList.remove('dragover'); });
+      });
+      document.getElementById('viewerDropzone').addEventListener('drop', async function (e) {
+        const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]; if (!file) return;
+        try { await handleViewerFile(file); } catch (err) { hideLoading(); setViewerStatus(err.message || 'Failed to load CSV'); }
+      });
+      document.getElementById('renderBtn').addEventListener('click', function () {
+        try { renderRows(); } catch (err) { setViewerStatus(err.message || 'Failed to render'); }
+      });
+      document.getElementById('clearViewerBtn').addEventListener('click', clearViewer);
+      document.getElementById('resetViewBtn').addEventListener('click', resetCamera);
+      document.getElementById('loadSampleBtn').addEventListener('click', async function () {
+        try {
+          showLoading('Loading sample…'); await new Promise(resolve => setTimeout(resolve, 30));
+          rawRows = parseViewerCSV(sampleCSV); rowsLoadedEl.textContent = String(rawRows.length);
+          setViewerStatus('Loaded built-in sample'); showLoading('Rendering sample…');
+          await new Promise(resolve => setTimeout(resolve, 30)); renderRows(); hideLoading();
+        } catch (err) { hideLoading(); setViewerStatus(err.message || 'Failed to load sample'); }
+      });
+      document.getElementById('pointSize').addEventListener('change', function () {
+        if (pointCloud && pointCloud.material && pointCloud.material.uniforms && pointCloud.material.uniforms.pointSize) {
+          pointCloud.material.uniforms.pointSize.value = (Number(this.value) || 0.35) * (window.devicePixelRatio || 1);
+        }
+      });
+      document.getElementById('zInterpretation').addEventListener('change', function () {
+        if (rawRows.length) {
+          try {
+            applyZInterpretationToRows(rawRows, coordinateMode === 'cartesian', true);
+            renderRows();
+          } catch (err) {
+            setViewerStatus(err.message || 'Failed to reinterpret Z values');
+          }
+        }
+      });
+      function animate() { requestAnimationFrame(animate); controls.update(); renderer.render(scene, camera); }
+      animate();
+      window.addEventListener('resize', function () {
+        const width = Math.max(1, viewerWrap.clientWidth), height = Math.max(1, viewerWrap.clientHeight);
+        camera.aspect = width / height; camera.updateProjectionMatrix(); renderer.setSize(width, height);
+        if (pointCloud && pointCloud.material && pointCloud.material.uniforms && pointCloud.material.uniforms.pointSize) {
+          pointCloud.material.uniforms.pointSize.value = (Number(document.getElementById('pointSize').value) || 0.35) * (window.devicePixelRatio || 1);
+        }
+      });
+      resetCamera();
+    })();
+  </script>
+</body>
+</html>
