@@ -166,6 +166,20 @@
       grid-template-rows: 1.25rem auto;
       margin-bottom: 0;
     }
+    .fieldTriple {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 10px;
+      align-items: start;
+      margin: 0 0 12px;
+    }
+    .fieldTriple .field {
+      grid-template-rows: 1.25rem auto;
+      margin-bottom: 0;
+    }
+    .hidden {
+      display: none !important;
+    }
     .toggleRow {
       display: flex;
       align-items: center;
@@ -398,6 +412,7 @@
     }
     @media (max-width: 560px) {
       .fieldPair,
+      .fieldTriple,
       .row.inline-2,
       .sidebarFooter {
         grid-template-columns: 1fr;
@@ -511,15 +526,80 @@
         </section>
 
         <section class="section">
+          <h2>Crop</h2>
+          <label class="toggleRow" for="cropEnabled">
+            <span>Enable Crop</span>
+            <input id="cropEnabled" type="checkbox" />
+          </label>
+          <div class="field">
+            <label for="cropShape">Shape</label>
+            <select id="cropShape">
+              <option value="cuboid" selected>Cuboid</option>
+              <option value="cylinder">Cylinder</option>
+            </select>
+          </div>
+          <div class="fieldTriple">
+            <div class="field">
+              <label for="cropCenterX">Center X</label>
+              <input id="cropCenterX" type="number" step="100" value="0" />
+            </div>
+            <div class="field">
+              <label for="cropCenterY">Center Y</label>
+              <input id="cropCenterY" type="number" step="100" value="0" />
+            </div>
+            <div class="field">
+              <label for="cropCenterZ">Center Z</label>
+              <input id="cropCenterZ" type="number" step="100" value="0" />
+            </div>
+          </div>
+          <div id="cropCuboidFields" class="fieldTriple">
+            <div class="field">
+              <label for="cropWidth">Width</label>
+              <input id="cropWidth" type="number" min="0" step="100" value="2000" />
+            </div>
+            <div class="field">
+              <label for="cropHeight">Height</label>
+              <input id="cropHeight" type="number" min="0" step="100" value="2000" />
+            </div>
+            <div class="field">
+              <label for="cropDepth">Depth</label>
+              <input id="cropDepth" type="number" min="0" step="100" value="2000" />
+            </div>
+          </div>
+          <div id="cropCylinderFields" class="fieldPair hidden">
+            <div class="field">
+              <label for="cropRadius">Radius</label>
+              <input id="cropRadius" type="number" min="0" step="100" value="1000" />
+            </div>
+            <div class="field">
+              <label for="cropCylinderHeight">Height</label>
+              <input id="cropCylinderHeight" type="number" min="0" step="100" value="2000" />
+            </div>
+          </div>
+        </section>
+
+        <section class="section">
           <h2>Export</h2>
           <div class="field">
             <label for="exportFormat">Format</label>
             <select id="exportFormat">
-              <option value="csv" selected>CSV point cloud</option>
-              <option value="ply">PLY point cloud</option>
+              <option value="ply" selected>PLY point cloud</option>
+              <option value="csv">CSV point cloud</option>
               <option value="xyz">XYZ text</option>
             </select>
           </div>
+          <label class="toggleRow" for="exportUsePointLimit">
+            <span>Use Max Points</span>
+            <input id="exportUsePointLimit" type="checkbox" checked />
+          </label>
+          <label class="toggleRow" for="exportIncludeColor">
+            <span>Include Color</span>
+            <input id="exportIncludeColor" type="checkbox" checked />
+          </label>
+          <label class="toggleRow" for="exportIncludeSize">
+            <span>Include Size</span>
+            <input id="exportIncludeSize" type="checkbox" checked />
+          </label>
         </section>
       </div>
 
@@ -564,6 +644,10 @@
       const zRangeLabelEl = document.getElementById('zRangeLabel');
       const maxPointsInput = document.getElementById('maxPoints');
       const maxPointsValueEl = document.getElementById('maxPointsValue');
+      const pointSizeInput = document.getElementById('pointSize');
+      const colorModeInput = document.getElementById('colorMode');
+      const distanceBoostInput = document.getElementById('distanceBoost');
+      const zInterpretationInput = document.getElementById('zInterpretation');
       const zMinInput = document.getElementById('zMin');
       const zMaxInput = document.getElementById('zMax');
       const zMinRange = document.getElementById('zMinRange');
@@ -572,6 +656,21 @@
       const showDistanceGuidesInput = document.getElementById('showDistanceGuides');
       const showCmbSphereInput = document.getElementById('showCmbSphere');
       const exportFormatInput = document.getElementById('exportFormat');
+      const exportUsePointLimitInput = document.getElementById('exportUsePointLimit');
+      const exportIncludeColorInput = document.getElementById('exportIncludeColor');
+      const exportIncludeSizeInput = document.getElementById('exportIncludeSize');
+      const cropEnabledInput = document.getElementById('cropEnabled');
+      const cropShapeInput = document.getElementById('cropShape');
+      const cropCuboidFields = document.getElementById('cropCuboidFields');
+      const cropCylinderFields = document.getElementById('cropCylinderFields');
+      const cropCenterXInput = document.getElementById('cropCenterX');
+      const cropCenterYInput = document.getElementById('cropCenterY');
+      const cropCenterZInput = document.getElementById('cropCenterZ');
+      const cropWidthInput = document.getElementById('cropWidth');
+      const cropHeightInput = document.getElementById('cropHeight');
+      const cropDepthInput = document.getElementById('cropDepth');
+      const cropRadiusInput = document.getElementById('cropRadius');
+      const cropCylinderHeightInput = document.getElementById('cropCylinderHeight');
       const exportViewerBtn = document.getElementById('exportViewerBtn');
       const appEl = document.getElementById('app');
       const viewerWrap = document.getElementById('viewerCanvasWrap');
@@ -603,6 +702,8 @@
       scene.add(axisHelper);
       const distanceGuides = new THREE.Group();
       scene.add(distanceGuides);
+      const cropGuide = new THREE.Group();
+      scene.add(cropGuide);
       let cmbSphere = null;
       let cmbTextureLoading = false;
 
@@ -716,6 +817,110 @@
         }
         distanceGuides.visible = showDistanceGuidesInput.checked;
         updateCmbSphereScale();
+        updateCropGuide();
+      }
+      function clearCropGuide() {
+        const materials = new Set();
+        cropGuide.traverse(function (object) {
+          if (object.geometry) object.geometry.dispose();
+          if (object.material) materials.add(object.material);
+        });
+        cropGuide.clear();
+        materials.forEach(material => material.dispose());
+      }
+      function positiveInputValue(input, fallback) {
+        const value = Number(input.value);
+        if (!Number.isFinite(value) || value < 0) return fallback;
+        return value;
+      }
+      function numericInputValue(input, fallback) {
+        const value = Number(input.value);
+        return Number.isFinite(value) ? value : fallback;
+      }
+      function cropDimensions() {
+        return {
+          shape: cropShapeInput.value,
+          centerX: numericInputValue(cropCenterXInput, 0),
+          centerY: numericInputValue(cropCenterYInput, 0),
+          centerZ: numericInputValue(cropCenterZInput, 0),
+          width: positiveInputValue(cropWidthInput, 0),
+          height: positiveInputValue(cropHeightInput, 0),
+          depth: positiveInputValue(cropDepthInput, 0),
+          radius: positiveInputValue(cropRadiusInput, 0),
+          cylinderHeight: positiveInputValue(cropCylinderHeightInput, 0)
+        };
+      }
+      function updateCropFieldVisibility() {
+        const isCylinder = cropShapeInput.value === "cylinder";
+        cropCuboidFields.classList.toggle("hidden", isCylinder);
+        cropCylinderFields.classList.toggle("hidden", !isCylinder);
+      }
+      function cropContainsPoint(point) {
+        if (!cropEnabledInput.checked) return true;
+        const dims = cropDimensions();
+        const localX = point.x - dims.centerX;
+        const localY = point.y - dims.centerY;
+        const localZ = point.z - dims.centerZ;
+        if (dims.shape === "cylinder") {
+          if (dims.radius <= 0 || dims.cylinderHeight <= 0) return false;
+          const horizontalDistance = Math.sqrt(localX * localX + localZ * localZ);
+          return horizontalDistance <= dims.radius && Math.abs(localY) <= dims.cylinderHeight / 2;
+        }
+        if (dims.width <= 0 || dims.height <= 0 || dims.depth <= 0) return false;
+        return (
+          Math.abs(localX) <= dims.width / 2 &&
+          Math.abs(localY) <= dims.height / 2 &&
+          Math.abs(localZ) <= dims.depth / 2
+        );
+      }
+      function updateCropGuide() {
+        clearCropGuide();
+        cropGuide.visible = cropEnabledInput.checked;
+        if (!cropEnabledInput.checked) return;
+
+        const dims = cropDimensions();
+        const scale = currentDistanceScale;
+        const material = new THREE.LineBasicMaterial({
+          color: 0x5eead4,
+          transparent: true,
+          opacity: 0.72,
+          depthWrite: false,
+          depthTest: false
+        });
+        let wireGeometry = null;
+        if (dims.shape === "cylinder") {
+          if (dims.radius <= 0 || dims.cylinderHeight <= 0) {
+            material.dispose();
+            return;
+          }
+          const sourceGeometry = new THREE.CylinderGeometry(
+            dims.radius * scale,
+            dims.radius * scale,
+            dims.cylinderHeight * scale,
+            96,
+            1,
+            true
+          );
+          wireGeometry = new THREE.WireframeGeometry(sourceGeometry);
+          sourceGeometry.dispose();
+        } else {
+          if (dims.width <= 0 || dims.height <= 0 || dims.depth <= 0) {
+            material.dispose();
+            return;
+          }
+          const sourceGeometry = new THREE.BoxGeometry(
+            dims.width * scale,
+            dims.height * scale,
+            dims.depth * scale
+          );
+          wireGeometry = new THREE.EdgesGeometry(sourceGeometry);
+          sourceGeometry.dispose();
+        }
+
+        const wire = new THREE.LineSegments(wireGeometry, material);
+        wire.position.set(dims.centerX * scale, dims.centerY * scale, dims.centerZ * scale);
+        wire.renderOrder = 20;
+        cropGuide.add(wire);
       }
       function updateCameraFarForRadius(radius) {
         const neededFar = Math.max(100000, radius * 1.25, 1000);
@@ -856,7 +1061,7 @@
         camera.updateProjectionMatrix();
         renderer.setSize(width, height);
         if (pointCloud && pointCloud.material && pointCloud.material.uniforms && pointCloud.material.uniforms.pointSize) {
-          pointCloud.material.uniforms.pointSize.value = (Number(document.getElementById('pointSize').value) || 0.35) * (window.devicePixelRatio || 1);
+          pointCloud.material.uniforms.pointSize.value = (Number(pointSizeInput.value) || 0.35) * (window.devicePixelRatio || 1);
         }
       }
 
@@ -932,7 +1137,7 @@
 
       function applyZInterpretationToRows(rows, isCartesian, autoAdjust) {
         const zSummary = summarizeZ(rows, isCartesian);
-        const forcedMode = document.getElementById('zInterpretation').value;
+        const forcedMode = zInterpretationInput.value;
         const zMode = detectZInterpretation(zSummary, forcedMode, isCartesian);
         zInterpretationUsed = zMode;
         zModeLabelEl.textContent = zMode;
@@ -1066,6 +1271,56 @@
         return color;
       }
 
+      function rowPointData(row) {
+        if (coordinateMode === 'cartesian') {
+          const distance = Math.sqrt(row.x * row.x + row.y * row.y + row.z * row.z);
+          return {
+            x: row.x,
+            y: row.y,
+            z: row.z,
+            distance,
+            redshift: null,
+            ra: null,
+            dec: null
+          };
+        }
+        const distance = comovingDistanceMpc(row.z);
+        const point = sphericalToCartesian(row.ra, row.dec, distance);
+        return {
+          x: point.x,
+          y: point.y,
+          z: point.z,
+          distance,
+          redshift: row.z,
+          ra: row.ra,
+          dec: row.dec
+        };
+      }
+
+      function normalizedColorValue(point, maxDistance, zMin, zMax, colorMode) {
+        if (coordinateMode === 'cartesian' || colorMode === 'distance') {
+          return maxDistance > 0 ? point.distance / maxDistance : 0;
+        }
+        if (colorMode === 'redshift') {
+          return zMax > zMin && Number.isFinite(point.redshift) ? (point.redshift - zMin) / (zMax - zMin) : 0.5;
+        }
+        if (colorMode === 'declination') {
+          return Number.isFinite(point.dec) ? (point.dec + 90) / 180 : 0.5;
+        }
+        return 0;
+      }
+
+      function displayedColorForPoint(point, maxDistance, zMin, zMax, colorMode, distanceBoost) {
+        const t = normalizedColorValue(point, maxDistance, zMin, zMax, colorMode);
+        const color = colorForValue(t);
+        const brightness = 0.55 + 0.45 * brightenDistanceFactor(maxDistance > 0 ? point.distance / maxDistance : 0, distanceBoost);
+        return {
+          r: Math.round(Math.min(1, color.r * brightness) * 255),
+          g: Math.round(Math.min(1, color.g * brightness) * 255),
+          b: Math.round(Math.min(1, color.b * brightness) * 255)
+        };
+      }
+
       function downsample(rows, maxPoints) {
         if (rows.length <= maxPoints) return rows.slice();
         const step = rows.length / maxPoints, sampled = [];
@@ -1076,9 +1331,11 @@
         syncZRangeFromNumbers("max");
         const zMin = Number(zMinInput.value);
         const zMax = Number(zMaxInput.value);
+        const useCrop = cropEnabledInput.checked;
         return rawRows.filter(row => {
           const value = coordinateMode === 'cartesian' ? row.z : row.z;
-          return value >= zMin && value <= zMax;
+          if (value < zMin || value > zMax) return false;
+          return !useCrop || cropContainsPoint(rowPointData(row));
         });
       }
       function currentSampledRows() {
@@ -1103,73 +1360,96 @@
         URL.revokeObjectURL(url);
       }
       function currentExportPoints() {
-        const sampled = currentSampledRows();
-        if (coordinateMode === 'cartesian') {
-          return sampled.map(row => ({
-            x: row.x,
-            y: row.y,
-            z: row.z,
-            distance: Math.sqrt(row.x * row.x + row.y * row.y + row.z * row.z),
-            redshift: null,
-            ra: null,
-            dec: null
-          }));
-        }
-        return sampled.map(row => {
-          const distance = comovingDistanceMpc(row.z);
-          const point = sphericalToCartesian(row.ra, row.dec, distance);
-          return {
-            x: point.x,
-            y: point.y,
-            z: point.z,
-            distance,
-            redshift: row.z,
-            ra: row.ra,
-            dec: row.dec
-          };
+        const rows = exportUsePointLimitInput.checked ? currentSampledRows() : currentFilteredRows();
+        const points = rows.map(rowPointData);
+        const maxDistance = points.reduce((max, point) => Math.max(max, point.distance), 0);
+        const zMin = Number(zMinInput.value);
+        const zMax = Number(zMaxInput.value);
+        const colorMode = colorModeInput.value;
+        const distanceBoost = Number(distanceBoostInput.value) || 2.2;
+        const pointSize = Number(pointSizeInput.value) || 0.35;
+        return points.map(point => {
+          const color = displayedColorForPoint(point, maxDistance, zMin, zMax, colorMode, distanceBoost);
+          return Object.assign({}, point, {
+            r: color.r,
+            g: color.g,
+            b: color.b,
+            pointSize
+          });
         });
       }
       function serializePointCloudCsv(points) {
         const lines = [];
+        const includeColor = exportIncludeColorInput.checked;
+        const includeSize = exportIncludeSizeInput.checked;
         if (coordinateMode === 'cartesian') {
-          lines.push(['X', 'Y', 'Z', 'DISTANCE'].join(','));
+          const header = ['X', 'Y', 'Z', 'DISTANCE'];
+          if (includeColor) header.push('COLOR_R', 'COLOR_G', 'COLOR_B');
+          if (includeSize) header.push('POINT_SIZE');
+          lines.push(header.join(','));
           for (const point of points) {
-            lines.push([point.x, point.y, point.z, point.distance].map(csvCell).join(','));
+            const values = [point.x, point.y, point.z, point.distance];
+            if (includeColor) values.push(point.r, point.g, point.b);
+            if (includeSize) values.push(point.pointSize);
+            lines.push(values.map(csvCell).join(','));
           }
         } else {
-          lines.push(['X', 'Y', 'Z', 'DISTANCE_MPC', 'REDSHIFT', 'RA', 'DEC'].join(','));
+          const header = ['X', 'Y', 'Z', 'DISTANCE_MPC', 'REDSHIFT', 'RA', 'DEC'];
+          if (includeColor) header.push('COLOR_R', 'COLOR_G', 'COLOR_B');
+          if (includeSize) header.push('POINT_SIZE');
+          lines.push(header.join(','));
           for (const point of points) {
-            lines.push([point.x, point.y, point.z, point.distance, point.redshift, point.ra, point.dec].map(csvCell).join(','));
+            const values = [point.x, point.y, point.z, point.distance, point.redshift, point.ra, point.dec];
+            if (includeColor) values.push(point.r, point.g, point.b);
+            if (includeSize) values.push(point.pointSize);
+            lines.push(values.map(csvCell).join(','));
           }
         }
         return lines.join('\n');
       }
       function serializePointCloudXyz(points) {
-        return points.map(point => [point.x, point.y, point.z].map(csvCell).join(' ')).join('\n');
+        const includeColor = exportIncludeColorInput.checked;
+        const includeSize = exportIncludeSizeInput.checked;
+        return points.map(point => {
+          const values = [point.x, point.y, point.z];
+          if (includeColor) values.push(point.r, point.g, point.b);
+          if (includeSize) values.push(point.pointSize);
+          return values.map(csvCell).join(' ');
+        }).join('\n');
       }
       function serializePointCloudPly(points) {
         const includeSkyColumns = coordinateMode !== 'cartesian';
+        const includeColor = exportIncludeColorInput.checked;
+        const includeSize = exportIncludeSizeInput.checked;
         const header = [
           'ply',
           'format ascii 1.0',
           'comment Exported by Cosmic Web Viewer',
-          'comment Coordinates are in comoving Mpc for RA/DEC/Z sources',
+          includeSkyColumns ? 'comment Coordinates are in comoving Mpc for RA/DEC/Z sources' : 'comment Coordinates use source X/Y/Z units',
           `element vertex ${points.length}`,
           'property double x',
           'property double y',
           'property double z',
-          'property double distance_mpc'
+          includeSkyColumns ? 'property double distance_mpc' : 'property double distance'
         ];
         if (includeSkyColumns) {
           header.push('property double redshift');
           header.push('property double ra_deg');
           header.push('property double dec_deg');
         }
+        if (includeColor) {
+          header.push('property uchar red');
+          header.push('property uchar green');
+          header.push('property uchar blue');
+        }
+        if (includeSize) header.push('property double point_size');
         header.push('end_header');
 
         const rows = points.map(point => {
           const values = [point.x, point.y, point.z, point.distance];
           if (includeSkyColumns) values.push(point.redshift, point.ra, point.dec);
+          if (includeColor) values.push(point.r, point.g, point.b);
+          if (includeSize) values.push(point.pointSize);
           return values.map(value => Number.isFinite(value) ? String(value) : 'nan').join(' ');
         });
         return header.concat(rows).join('\n');
@@ -1181,7 +1461,7 @@
         }
         const points = currentExportPoints();
         if (!points.length) {
-          setViewerStatus('No rows matched the current filter');
+          setViewerStatus('No rows matched the current filter or crop');
           return;
         }
 
@@ -1225,51 +1505,41 @@
       function renderRows() {
         if (!rawRows.length) { setViewerStatus('No data loaded'); return; }
         const maxPoints = Number(maxPointsInput.value) || rawRows.length || 1;
-        const pointSize = Number(document.getElementById('pointSize').value) || 0.35;
-        const colorMode = document.getElementById('colorMode').value;
-        const distanceBoost = Number(document.getElementById('distanceBoost').value) || 2.2;
+        const pointSize = Number(pointSizeInput.value) || 0.35;
+        const colorMode = colorModeInput.value;
+        const distanceBoost = Number(distanceBoostInput.value) || 2.2;
 
         const filtered = currentFilteredRows();
         const zMin = Number(zMinInput.value);
         const zMax = Number(zMaxInput.value);
 
         if (!filtered.length) {
-          disposePointCloud(); pointsShownEl.textContent = '0'; setViewerStatus('No rows matched the current filter'); return;
+          disposePointCloud();
+          updateCropGuide();
+          pointsShownEl.textContent = '0';
+          setViewerStatus('No rows matched the current filter or crop');
+          return;
         }
 
         const sampled = downsample(filtered, maxPoints);
+        const sampledPoints = sampled.map(rowPointData);
         disposePointCloud();
 
         const positions = new Float32Array(sampled.length * 3);
         const colors = new Float32Array(sampled.length * 3);
         const alphas = new Float32Array(sampled.length);
         let maxR = 0;
-        const distances = sampled.map(row => {
-          if (coordinateMode === 'cartesian') {
-            const d = Math.sqrt(row.x * row.x + row.y * row.y + row.z * row.z); maxR = Math.max(maxR, d); return d;
-          }
-          const d = comovingDistanceMpc(row.z); maxR = Math.max(maxR, d); return d;
-        });
+        sampledPoints.forEach(point => { maxR = Math.max(maxR, point.distance); });
         const scale = maxR > 0 ? 220 / maxR : 1;
         updateDistanceGuides(maxR || currentMaxDistanceMpc, scale);
 
         for (let i = 0; i < sampled.length; i++) {
-          let p, t = 0;
-          if (coordinateMode === 'cartesian') {
-            p = { x: sampled[i].x * scale, y: sampled[i].y * scale, z: sampled[i].z * scale };
-            t = maxR > 0 ? distances[i] / maxR : 0;
-          } else {
-            p = sphericalToCartesian(sampled[i].ra, sampled[i].dec, distances[i] * scale);
-            if (colorMode === 'distance') t = maxR > 0 ? distances[i] / maxR : 0;
-            else if (colorMode === 'redshift') t = zMax > zMin ? (sampled[i].z - zMin) / (zMax - zMin) : 0.5;
-            else t = (sampled[i].dec + 90) / 180;
-          }
-          positions[i * 3] = p.x; positions[i * 3 + 1] = p.y; positions[i * 3 + 2] = p.z;
-          const c = colorForValue(t);
-          const brightness = 0.55 + 0.45 * brightenDistanceFactor(maxR > 0 ? distances[i] / maxR : 0, distanceBoost);
-          colors[i * 3] = Math.min(1, c.r * brightness);
-          colors[i * 3 + 1] = Math.min(1, c.g * brightness);
-          colors[i * 3 + 2] = Math.min(1, c.b * brightness);
+          const point = sampledPoints[i];
+          positions[i * 3] = point.x * scale; positions[i * 3 + 1] = point.y * scale; positions[i * 3 + 2] = point.z * scale;
+          const color = displayedColorForPoint(point, maxR, zMin, zMax, colorMode, distanceBoost);
+          colors[i * 3] = color.r / 255;
+          colors[i * 3 + 1] = color.g / 255;
+          colors[i * 3 + 2] = color.b / 255;
           alphas[i] = 1.0;
         }
 
@@ -1362,6 +1632,25 @@
       showAxisInput.addEventListener('change', updateOverlayVisibility);
       showDistanceGuidesInput.addEventListener('change', updateOverlayVisibility);
       showCmbSphereInput.addEventListener('change', updateOverlayVisibility);
+      function handleCropControlChange() {
+        updateCropFieldVisibility();
+        updateCropGuide();
+      }
+      [
+        cropEnabledInput,
+        cropShapeInput,
+        cropCenterXInput,
+        cropCenterYInput,
+        cropCenterZInput,
+        cropWidthInput,
+        cropHeightInput,
+        cropDepthInput,
+        cropRadiusInput,
+        cropCylinderHeightInput
+      ].forEach(function (input) {
+        input.addEventListener('input', handleCropControlChange);
+        input.addEventListener('change', handleCropControlChange);
+      });
       viewerFileInput.addEventListener('change', async function (e) {
         const file = e.target.files && e.target.files[0]; if (!file) return;
         try { await handleViewerFile(file); } catch (err) { hideLoading(); setViewerStatus(err.message || 'Failed to load CSV'); }
@@ -1392,12 +1681,12 @@
           await new Promise(resolve => setTimeout(resolve, 30)); renderRows(); hideLoading();
         } catch (err) { hideLoading(); setViewerStatus(err.message || 'Failed to load sample'); }
       });
-      document.getElementById('pointSize').addEventListener('input', function () {
+      pointSizeInput.addEventListener('input', function () {
         if (pointCloud && pointCloud.material && pointCloud.material.uniforms && pointCloud.material.uniforms.pointSize) {
           pointCloud.material.uniforms.pointSize.value = (Number(this.value) || 0.35) * (window.devicePixelRatio || 1);
         }
       });
-      document.getElementById('zInterpretation').addEventListener('change', function () {
+      zInterpretationInput.addEventListener('change', function () {
         if (rawRows.length) {
           try {
             applyZInterpretationToRows(rawRows, coordinateMode === 'cartesian', true);
@@ -1410,8 +1699,10 @@
       function animate() { requestAnimationFrame(animate); controls.update(); renderer.render(scene, camera); }
       animate();
       window.addEventListener('resize', resizeViewer);
+      updateCropFieldVisibility();
       updateDistanceGuides(currentMaxDistanceMpc, currentDistanceScale);
       updateOverlayVisibility();
+      updateCropGuide();
       updateMaxPointsControl(80000, true);
       setZRangeBounds(0, 0.1);
       resizeViewer();
