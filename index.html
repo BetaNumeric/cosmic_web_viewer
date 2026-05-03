@@ -148,6 +148,38 @@
     }
     .section:first-child { padding-top: 0; }
     .section:last-child { border-bottom: 0; }
+    .subsectionLabel {
+      margin: 16px 0 10px;
+      padding-top: 12px;
+      border-top: 1px solid rgba(255,255,255,0.08);
+      color: var(--text);
+      font-size: 0.82rem;
+      font-weight: 750;
+    }
+    h2 + .toggleRow + .subsectionLabel {
+      margin-top: 12px;
+    }
+    .valueGroup {
+      margin: 10px 0 12px;
+      border: 1px solid rgba(255,255,255,0.09);
+      border-radius: 8px;
+      background: rgba(255,255,255,0.025);
+      overflow: hidden;
+    }
+    .valueGroup summary {
+      cursor: pointer;
+      padding: 9px 10px;
+      color: var(--muted);
+      font-size: 0.84rem;
+      font-weight: 700;
+      list-style-position: inside;
+    }
+    .valueGroup[open] summary {
+      border-bottom: 1px solid rgba(255,255,255,0.08);
+    }
+    .valueGroupBody {
+      padding: 10px;
+    }
     .row { display: grid; gap: 8px; margin: 10px 0 0; }
     .row.inline-2 { grid-template-columns: 1fr 1fr; }
     .field {
@@ -519,6 +551,10 @@
             <span>Distance Guides</span>
             <input id="showDistanceGuides" type="checkbox" />
           </label>
+          <label class="toggleRow" for="showGroundGrid">
+            <span>Ground Grid</span>
+            <input id="showGroundGrid" type="checkbox" checked />
+          </label>
           <label class="toggleRow" for="showCmbSphere">
             <span>CMB Sphere</span>
             <input id="showCmbSphere" type="checkbox" />
@@ -526,11 +562,64 @@
         </section>
 
         <section class="section">
-          <h2>Crop</h2>
+          <h2>Edit</h2>
+          <div class="subsectionLabel">Point Cloud</div>
+          <label class="toggleRow" for="editMode">
+            <span>Cloud Handles</span>
+            <input id="editMode" type="checkbox" />
+          </label>
+          <div class="field">
+            <label for="editHandleMode">Mode</label>
+            <select id="editHandleMode">
+              <option value="rotate" selected>Rotate</option>
+              <option value="translate">Move</option>
+              <option value="scale">Scale</option>
+            </select>
+          </div>
+          <details class="valueGroup">
+            <summary>Values</summary>
+            <div class="valueGroupBody">
+              <div class="fieldTriple">
+                <div class="field">
+                  <label for="pointRotX">Cloud Rot X</label>
+                  <input id="pointRotX" type="number" step="1" value="0" />
+                </div>
+                <div class="field">
+                  <label for="pointRotY">Cloud Rot Y</label>
+                  <input id="pointRotY" type="number" step="1" value="0" />
+                </div>
+                <div class="field">
+                  <label for="pointRotZ">Cloud Rot Z</label>
+                  <input id="pointRotZ" type="number" step="1" value="0" />
+                </div>
+              </div>
+            </div>
+          </details>
+          <div class="row">
+            <button id="resetPointTransformBtn" type="button">Reset Cloud</button>
+          </div>
+
+          <div class="subsectionLabel">Crop</div>
           <label class="toggleRow" for="cropEnabled">
             <span>Enable Crop</span>
             <input id="cropEnabled" type="checkbox" />
           </label>
+          <label class="toggleRow" for="cropPreview">
+            <span>Preview Crop</span>
+            <input id="cropPreview" type="checkbox" checked />
+          </label>
+          <label class="toggleRow" for="cropHandles">
+            <span>Crop Handles</span>
+            <input id="cropHandles" type="checkbox" />
+          </label>
+          <div class="field">
+            <label for="cropHandleMode">Mode</label>
+            <select id="cropHandleMode">
+              <option value="translate" selected>Move</option>
+              <option value="rotate">Rotate</option>
+              <option value="scale">Scale</option>
+            </select>
+          </div>
           <div class="field">
             <label for="cropShape">Shape</label>
             <select id="cropShape">
@@ -538,43 +627,65 @@
               <option value="cylinder">Cylinder</option>
             </select>
           </div>
-          <div class="fieldTriple">
-            <div class="field">
-              <label for="cropCenterX">Center X</label>
-              <input id="cropCenterX" type="number" step="100" value="0" />
+          <details class="valueGroup">
+            <summary>Values</summary>
+            <div class="valueGroupBody">
+              <div class="fieldTriple">
+                <div class="field">
+                  <label for="cropCenterX">Center X</label>
+                  <input id="cropCenterX" type="number" step="100" value="0" />
+                </div>
+                <div class="field">
+                  <label for="cropCenterY">Center Y</label>
+                  <input id="cropCenterY" type="number" step="100" value="0" />
+                </div>
+                <div class="field">
+                  <label for="cropCenterZ">Center Z</label>
+                  <input id="cropCenterZ" type="number" step="100" value="0" />
+                </div>
+              </div>
+              <div class="fieldTriple">
+                <div class="field">
+                  <label for="cropRotX">Rot X</label>
+                  <input id="cropRotX" type="number" step="1" value="0" />
+                </div>
+                <div class="field">
+                  <label for="cropRotY">Rot Y</label>
+                  <input id="cropRotY" type="number" step="1" value="0" />
+                </div>
+                <div class="field">
+                  <label for="cropRotZ">Rot Z</label>
+                  <input id="cropRotZ" type="number" step="1" value="0" />
+                </div>
+              </div>
+              <div id="cropCuboidFields" class="fieldTriple">
+                <div class="field">
+                  <label for="cropWidth">Width</label>
+                  <input id="cropWidth" type="number" min="0" step="100" value="2000" />
+                </div>
+                <div class="field">
+                  <label for="cropHeight">Height</label>
+                  <input id="cropHeight" type="number" min="0" step="100" value="2000" />
+                </div>
+                <div class="field">
+                  <label for="cropDepth">Depth</label>
+                  <input id="cropDepth" type="number" min="0" step="100" value="2000" />
+                </div>
+              </div>
+              <div id="cropCylinderFields" class="fieldPair hidden">
+                <div class="field">
+                  <label for="cropRadius">Radius</label>
+                  <input id="cropRadius" type="number" min="0" step="100" value="1000" />
+                </div>
+                <div class="field">
+                  <label for="cropCylinderHeight">Height</label>
+                  <input id="cropCylinderHeight" type="number" min="0" step="100" value="2000" />
+                </div>
+              </div>
             </div>
-            <div class="field">
-              <label for="cropCenterY">Center Y</label>
-              <input id="cropCenterY" type="number" step="100" value="0" />
-            </div>
-            <div class="field">
-              <label for="cropCenterZ">Center Z</label>
-              <input id="cropCenterZ" type="number" step="100" value="0" />
-            </div>
-          </div>
-          <div id="cropCuboidFields" class="fieldTriple">
-            <div class="field">
-              <label for="cropWidth">Width</label>
-              <input id="cropWidth" type="number" min="0" step="100" value="2000" />
-            </div>
-            <div class="field">
-              <label for="cropHeight">Height</label>
-              <input id="cropHeight" type="number" min="0" step="100" value="2000" />
-            </div>
-            <div class="field">
-              <label for="cropDepth">Depth</label>
-              <input id="cropDepth" type="number" min="0" step="100" value="2000" />
-            </div>
-          </div>
-          <div id="cropCylinderFields" class="fieldPair hidden">
-            <div class="field">
-              <label for="cropRadius">Radius</label>
-              <input id="cropRadius" type="number" min="0" step="100" value="1000" />
-            </div>
-            <div class="field">
-              <label for="cropCylinderHeight">Height</label>
-              <input id="cropCylinderHeight" type="number" min="0" step="100" value="2000" />
-            </div>
+          </details>
+          <div class="row">
+            <button id="resetCropTransformBtn" type="button">Reset Crop</button>
           </div>
         </section>
 
@@ -631,6 +742,7 @@
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/TransformControls.js"></script>
   <script>
     (function () {
       'use strict';
@@ -654,23 +766,37 @@
       const zMaxRange = document.getElementById('zMaxRange');
       const showAxisInput = document.getElementById('showAxis');
       const showDistanceGuidesInput = document.getElementById('showDistanceGuides');
+      const showGroundGridInput = document.getElementById('showGroundGrid');
       const showCmbSphereInput = document.getElementById('showCmbSphere');
       const exportFormatInput = document.getElementById('exportFormat');
       const exportUsePointLimitInput = document.getElementById('exportUsePointLimit');
       const exportIncludeColorInput = document.getElementById('exportIncludeColor');
       const exportIncludeSizeInput = document.getElementById('exportIncludeSize');
       const cropEnabledInput = document.getElementById('cropEnabled');
+      const cropPreviewInput = document.getElementById('cropPreview');
+      const cropHandlesInput = document.getElementById('cropHandles');
+      const cropHandleModeInput = document.getElementById('cropHandleMode');
       const cropShapeInput = document.getElementById('cropShape');
       const cropCuboidFields = document.getElementById('cropCuboidFields');
       const cropCylinderFields = document.getElementById('cropCylinderFields');
       const cropCenterXInput = document.getElementById('cropCenterX');
       const cropCenterYInput = document.getElementById('cropCenterY');
       const cropCenterZInput = document.getElementById('cropCenterZ');
+      const cropRotXInput = document.getElementById('cropRotX');
+      const cropRotYInput = document.getElementById('cropRotY');
+      const cropRotZInput = document.getElementById('cropRotZ');
       const cropWidthInput = document.getElementById('cropWidth');
       const cropHeightInput = document.getElementById('cropHeight');
       const cropDepthInput = document.getElementById('cropDepth');
       const cropRadiusInput = document.getElementById('cropRadius');
       const cropCylinderHeightInput = document.getElementById('cropCylinderHeight');
+      const editModeInput = document.getElementById('editMode');
+      const editHandleModeInput = document.getElementById('editHandleMode');
+      const pointRotXInput = document.getElementById('pointRotX');
+      const pointRotYInput = document.getElementById('pointRotY');
+      const pointRotZInput = document.getElementById('pointRotZ');
+      const resetPointTransformBtn = document.getElementById('resetPointTransformBtn');
+      const resetCropTransformBtn = document.getElementById('resetCropTransformBtn');
       const exportViewerBtn = document.getElementById('exportViewerBtn');
       const appEl = document.getElementById('app');
       const viewerWrap = document.getElementById('viewerCanvasWrap');
@@ -700,21 +826,51 @@
       scene.add(new THREE.AmbientLight(0xffffff, 1.0));
       const axisHelper = new THREE.AxesHelper(80);
       scene.add(axisHelper);
+      const groundGrid = new THREE.GridHelper(1, 24, 0x6b7280, 0x273244);
+      groundGrid.renderOrder = -10;
+      if (Array.isArray(groundGrid.material)) {
+        groundGrid.material.forEach(material => {
+          material.transparent = true;
+          material.opacity = 0.26;
+          material.depthWrite = false;
+        });
+      } else {
+        groundGrid.material.transparent = true;
+        groundGrid.material.opacity = 0.26;
+        groundGrid.material.depthWrite = false;
+      }
+      scene.add(groundGrid);
       const distanceGuides = new THREE.Group();
       scene.add(distanceGuides);
+      const pointCloudEditRoot = new THREE.Group();
+      scene.add(pointCloudEditRoot);
       const cropGuide = new THREE.Group();
       scene.add(cropGuide);
+      function createTransformControls() {
+        if (!THREE.TransformControls) return null;
+        const transform = new THREE.TransformControls(camera, renderer.domElement);
+        transform.setSize(0.86);
+        scene.add(transform);
+        return transform;
+      }
+      const pointTransformControls = createTransformControls();
+      const cropTransformControls = createTransformControls();
       let cmbSphere = null;
       let cmbTextureLoading = false;
 
       let rawRows = [];
       let pointCloud = null;
+      let renderedPointData = [];
+      let lastRenderColorContext = null;
       let coordinateMode = 'spherical';
       let zInterpretationUsed = 'unknown';
       let detectedZMin = null;
       let detectedZMax = null;
       let currentDistanceScale = 220 / 1000;
       let currentMaxDistanceMpc = 1000;
+      const cropCheckVector = new THREE.Vector3();
+      const exportTransformVector = new THREE.Vector3();
+      let syncingTransformControls = false;
 
       function setViewerStatus(text) { viewerStatusEl.textContent = text; }
       function showLoading(text) { loadingText.textContent = text || 'Loading…'; loadingOverlay.classList.add('active'); }
@@ -790,6 +946,10 @@
         textures.forEach(texture => texture.dispose());
         materials.forEach(material => material.dispose());
       }
+      function updateGroundGrid(maxDistanceMpc, distanceScale) {
+        const radius = Math.max(160, (Number(maxDistanceMpc) || 1) * (Number(distanceScale) || 1));
+        groundGrid.scale.setScalar(radius * 2);
+      }
       function updateDistanceGuides(maxDistanceMpc, distanceScale) {
         currentMaxDistanceMpc = Math.max(1, Number(maxDistanceMpc) || 1);
         currentDistanceScale = Math.max(0.000001, Number(distanceScale) || 1);
@@ -816,6 +976,7 @@
           distanceGuides.add(label);
         }
         distanceGuides.visible = showDistanceGuidesInput.checked;
+        updateGroundGrid(currentMaxDistanceMpc, currentDistanceScale);
         updateCmbSphereScale();
         updateCropGuide();
       }
@@ -837,12 +998,37 @@
         const value = Number(input.value);
         return Number.isFinite(value) ? value : fallback;
       }
+      function degToRad(value) {
+        return (Number(value) || 0) * Math.PI / 180;
+      }
+      function radToDeg(value) {
+        return (Number(value) || 0) * 180 / Math.PI;
+      }
+      function formatControlNumber(value, digits) {
+        const numeric = Number(value);
+        if (!Number.isFinite(numeric)) return "0";
+        return numeric.toFixed(digits).replace(/\.?0+$/, "");
+      }
+      function setInputValue(input, value, digits) {
+        input.value = formatControlNumber(value, digits);
+      }
+      function rotationEulerFromInputs(xInput, yInput, zInput) {
+        return new THREE.Euler(
+          degToRad(numericInputValue(xInput, 0)),
+          degToRad(numericInputValue(yInput, 0)),
+          degToRad(numericInputValue(zInput, 0)),
+          "XYZ"
+        );
+      }
       function cropDimensions() {
         return {
           shape: cropShapeInput.value,
           centerX: numericInputValue(cropCenterXInput, 0),
           centerY: numericInputValue(cropCenterYInput, 0),
           centerZ: numericInputValue(cropCenterZInput, 0),
+          rotX: numericInputValue(cropRotXInput, 0),
+          rotY: numericInputValue(cropRotYInput, 0),
+          rotZ: numericInputValue(cropRotZInput, 0),
           width: positiveInputValue(cropWidthInput, 0),
           height: positiveInputValue(cropHeightInput, 0),
           depth: positiveInputValue(cropDepthInput, 0),
@@ -850,28 +1036,76 @@
           cylinderHeight: positiveInputValue(cropCylinderHeightInput, 0)
         };
       }
+      function currentCropState() {
+        const dims = cropDimensions();
+        const euler = new THREE.Euler(degToRad(dims.rotX), degToRad(dims.rotY), degToRad(dims.rotZ), "XYZ");
+        const inverseRotation = new THREE.Matrix4().makeRotationFromEuler(euler).invert();
+        return Object.assign({}, dims, {
+          enabled: cropEnabledInput.checked,
+          inverseRotation,
+          hasRotation: Math.abs(dims.rotX) + Math.abs(dims.rotY) + Math.abs(dims.rotZ) > 0.0001
+        });
+      }
       function updateCropFieldVisibility() {
         const isCylinder = cropShapeInput.value === "cylinder";
         cropCuboidFields.classList.toggle("hidden", isCylinder);
         cropCylinderFields.classList.toggle("hidden", !isCylinder);
       }
-      function cropContainsPoint(point) {
-        if (!cropEnabledInput.checked) return true;
-        const dims = cropDimensions();
-        const localX = point.x - dims.centerX;
-        const localY = point.y - dims.centerY;
-        const localZ = point.z - dims.centerZ;
-        if (dims.shape === "cylinder") {
-          if (dims.radius <= 0 || dims.cylinderHeight <= 0) return false;
-          const horizontalDistance = Math.sqrt(localX * localX + localZ * localZ);
-          return horizontalDistance <= dims.radius && Math.abs(localY) <= dims.cylinderHeight / 2;
+      function cropContainsPoint(point, cropState) {
+        const state = cropState || currentCropState();
+        if (!state.enabled) return true;
+        let localX = point.x - state.centerX;
+        let localY = point.y - state.centerY;
+        let localZ = point.z - state.centerZ;
+        if (state.hasRotation) {
+          cropCheckVector.set(localX, localY, localZ).applyMatrix4(state.inverseRotation);
+          localX = cropCheckVector.x;
+          localY = cropCheckVector.y;
+          localZ = cropCheckVector.z;
         }
-        if (dims.width <= 0 || dims.height <= 0 || dims.depth <= 0) return false;
+        if (state.shape === "cylinder") {
+          if (state.radius <= 0 || state.cylinderHeight <= 0) return false;
+          const horizontalDistance = Math.sqrt(localX * localX + localZ * localZ);
+          return horizontalDistance <= state.radius && Math.abs(localY) <= state.cylinderHeight / 2;
+        }
+        if (state.width <= 0 || state.height <= 0 || state.depth <= 0) return false;
         return (
-          Math.abs(localX) <= dims.width / 2 &&
-          Math.abs(localY) <= dims.height / 2 &&
-          Math.abs(localZ) <= dims.depth / 2
+          Math.abs(localX) <= state.width / 2 &&
+          Math.abs(localY) <= state.height / 2 &&
+          Math.abs(localZ) <= state.depth / 2
         );
+      }
+      function makeCylinderGuideGeometry(radius, height) {
+        const positions = [];
+        const segments = 96;
+        const supports = 6;
+        const halfHeight = height / 2;
+
+        function addLine(ax, ay, az, bx, by, bz) {
+          positions.push(ax, ay, az, bx, by, bz);
+        }
+
+        for (let i = 0; i < segments; i++) {
+          const a = (i / segments) * Math.PI * 2;
+          const b = ((i + 1) / segments) * Math.PI * 2;
+          const ax = Math.cos(a) * radius;
+          const az = Math.sin(a) * radius;
+          const bx = Math.cos(b) * radius;
+          const bz = Math.sin(b) * radius;
+          addLine(ax, halfHeight, az, bx, halfHeight, bz);
+          addLine(ax, -halfHeight, az, bx, -halfHeight, bz);
+        }
+
+        for (let i = 0; i < supports; i++) {
+          const angle = (i / supports) * Math.PI * 2;
+          const x = Math.cos(angle) * radius;
+          const z = Math.sin(angle) * radius;
+          addLine(x, -halfHeight, z, x, halfHeight, z);
+        }
+
+        const geometry = new THREE.BufferGeometry();
+        geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+        return geometry;
       }
       function updateCropGuide() {
         clearCropGuide();
@@ -880,6 +1114,9 @@
 
         const dims = cropDimensions();
         const scale = currentDistanceScale;
+        cropGuide.position.set(dims.centerX * scale, dims.centerY * scale, dims.centerZ * scale);
+        cropGuide.rotation.set(degToRad(dims.rotX), degToRad(dims.rotY), degToRad(dims.rotZ));
+        cropGuide.scale.set(1, 1, 1);
         const material = new THREE.LineBasicMaterial({
           color: 0x5eead4,
           transparent: true,
@@ -893,16 +1130,10 @@
             material.dispose();
             return;
           }
-          const sourceGeometry = new THREE.CylinderGeometry(
+          wireGeometry = makeCylinderGuideGeometry(
             dims.radius * scale,
-            dims.radius * scale,
-            dims.cylinderHeight * scale,
-            96,
-            1,
-            true
+            dims.cylinderHeight * scale
           );
-          wireGeometry = new THREE.WireframeGeometry(sourceGeometry);
-          sourceGeometry.dispose();
         } else {
           if (dims.width <= 0 || dims.height <= 0 || dims.depth <= 0) {
             material.dispose();
@@ -918,9 +1149,141 @@
         }
 
         const wire = new THREE.LineSegments(wireGeometry, material);
-        wire.position.set(dims.centerX * scale, dims.centerY * scale, dims.centerZ * scale);
         wire.renderOrder = 20;
         cropGuide.add(wire);
+      }
+      function syncPointRotationInputsFromRoot() {
+        syncingTransformControls = true;
+        setInputValue(pointRotXInput, radToDeg(pointCloudEditRoot.rotation.x), 2);
+        setInputValue(pointRotYInput, radToDeg(pointCloudEditRoot.rotation.y), 2);
+        setInputValue(pointRotZInput, radToDeg(pointCloudEditRoot.rotation.z), 2);
+        syncingTransformControls = false;
+      }
+      function applyPointRotationInputs() {
+        if (syncingTransformControls) return;
+        pointCloudEditRoot.rotation.copy(rotationEulerFromInputs(pointRotXInput, pointRotYInput, pointRotZInput));
+        pointCloudEditRoot.updateMatrixWorld(true);
+        updateRenderedCropPreviewColors();
+        updateTransformControls();
+      }
+      function resetPointTransform() {
+        pointCloudEditRoot.position.set(0, 0, 0);
+        pointCloudEditRoot.rotation.set(0, 0, 0);
+        pointCloudEditRoot.scale.set(1, 1, 1);
+        syncPointRotationInputsFromRoot();
+        updateRenderedCropPreviewColors();
+        updateTransformControls();
+        setViewerStatus("Point-cloud edit transform reset");
+      }
+      function syncCropInputsFromGuide(commitScale) {
+        if (syncingTransformControls) return;
+        syncingTransformControls = true;
+        const scale = currentDistanceScale || 1;
+        setInputValue(cropCenterXInput, cropGuide.position.x / scale, 3);
+        setInputValue(cropCenterYInput, cropGuide.position.y / scale, 3);
+        setInputValue(cropCenterZInput, cropGuide.position.z / scale, 3);
+        setInputValue(cropRotXInput, radToDeg(cropGuide.rotation.x), 2);
+        setInputValue(cropRotYInput, radToDeg(cropGuide.rotation.y), 2);
+        setInputValue(cropRotZInput, radToDeg(cropGuide.rotation.z), 2);
+
+        if (commitScale) {
+          const sx = Math.abs(cropGuide.scale.x) || 1;
+          const sy = Math.abs(cropGuide.scale.y) || 1;
+          const sz = Math.abs(cropGuide.scale.z) || 1;
+          if (cropShapeInput.value === "cylinder") {
+            const radiusScale = (sx + sz) / 2;
+            setInputValue(cropRadiusInput, positiveInputValue(cropRadiusInput, 0) * radiusScale, 3);
+            setInputValue(cropCylinderHeightInput, positiveInputValue(cropCylinderHeightInput, 0) * sy, 3);
+          } else {
+            setInputValue(cropWidthInput, positiveInputValue(cropWidthInput, 0) * sx, 3);
+            setInputValue(cropHeightInput, positiveInputValue(cropHeightInput, 0) * sy, 3);
+            setInputValue(cropDepthInput, positiveInputValue(cropDepthInput, 0) * sz, 3);
+          }
+          cropGuide.scale.set(1, 1, 1);
+        }
+        syncingTransformControls = false;
+        if (commitScale) updateCropGuide();
+      }
+      function resetCropTransform() {
+        syncingTransformControls = true;
+        cropCenterXInput.value = "0";
+        cropCenterYInput.value = "0";
+        cropCenterZInput.value = "0";
+        cropRotXInput.value = "0";
+        cropRotYInput.value = "0";
+        cropRotZInput.value = "0";
+        cropWidthInput.value = "2000";
+        cropHeightInput.value = "2000";
+        cropDepthInput.value = "2000";
+        cropRadiusInput.value = "1000";
+        cropCylinderHeightInput.value = "2000";
+        syncingTransformControls = false;
+        updateCropGuide();
+        updateTransformControls();
+        setViewerStatus("Crop transform reset");
+      }
+      function updateTransformControls() {
+        if (!pointTransformControls || !cropTransformControls) {
+          if (editModeInput.checked || cropHandlesInput.checked) setViewerStatus("Transform handles could not be loaded");
+          return;
+        }
+
+        if (editModeInput.checked) {
+          pointTransformControls.attach(pointCloudEditRoot);
+          pointTransformControls.setMode(editHandleModeInput.value);
+          pointTransformControls.setSpace("local");
+          pointTransformControls.visible = true;
+          pointTransformControls.enabled = true;
+        } else {
+          pointTransformControls.detach();
+          pointTransformControls.visible = false;
+          pointTransformControls.enabled = false;
+        }
+
+        if (cropHandlesInput.checked) {
+          if (!cropEnabledInput.checked) {
+            cropEnabledInput.checked = true;
+            updateCropGuide();
+          }
+          updateCropFieldVisibility();
+          cropGuide.visible = true;
+          if (!cropGuide.children.length) updateCropGuide();
+          cropTransformControls.attach(cropGuide);
+          cropTransformControls.setMode(cropHandleModeInput.value);
+          cropTransformControls.setSpace("local");
+          cropTransformControls.visible = true;
+          cropTransformControls.enabled = true;
+        } else {
+          cropTransformControls.detach();
+          cropTransformControls.visible = false;
+          cropTransformControls.enabled = false;
+        }
+      }
+      function handlePointTransformObjectChange() {
+        if (syncingTransformControls) return;
+        syncPointRotationInputsFromRoot();
+        updateRenderedCropPreviewColors();
+      }
+      function handleCropTransformObjectChange() {
+        if (syncingTransformControls) return;
+        syncCropInputsFromGuide(false);
+        updateRenderedCropPreviewColors();
+      }
+      function handlePointTransformDraggingChange(event) {
+        controls.enabled = !event.value;
+        if (!event.value) {
+          syncPointRotationInputsFromRoot();
+          updateRenderedCropPreviewColors();
+          updateTransformControls();
+        }
+      }
+      function handleCropTransformDraggingChange(event) {
+        controls.enabled = !event.value;
+        if (!event.value) {
+          syncCropInputsFromGuide(true);
+          updateRenderedCropPreviewColors();
+          updateTransformControls();
+        }
       }
       function updateCameraFarForRadius(radius) {
         const neededFar = Math.max(100000, radius * 1.25, 1000);
@@ -972,6 +1335,7 @@
       }
       function updateOverlayVisibility() {
         axisHelper.visible = showAxisInput.checked;
+        groundGrid.visible = showGroundGridInput.checked;
         distanceGuides.visible = showDistanceGuidesInput.checked;
         if (showCmbSphereInput.checked) ensureCmbSphere();
         if (cmbSphere) cmbSphere.visible = showCmbSphereInput.checked;
@@ -1327,16 +1691,22 @@
         for (let i = 0; i < maxPoints; i++) sampled.push(rows[Math.floor(i * step)]);
         return sampled;
       }
-      function currentFilteredRows() {
+      function currentZFilteredRows() {
         syncZRangeFromNumbers("max");
         const zMin = Number(zMinInput.value);
         const zMax = Number(zMaxInput.value);
-        const useCrop = cropEnabledInput.checked;
         return rawRows.filter(row => {
           const value = coordinateMode === 'cartesian' ? row.z : row.z;
-          if (value < zMin || value > zMax) return false;
-          return !useCrop || cropContainsPoint(rowPointData(row));
+          return value >= zMin && value <= zMax;
         });
+      }
+      function currentFilteredRows() {
+        const cropState = currentCropState();
+        const zFiltered = currentZFilteredRows();
+        if (!cropState.enabled) return zFiltered;
+        pointCloudEditRoot.updateMatrixWorld(true);
+        const editMatrix = pointCloudEditRoot.matrixWorld;
+        return zFiltered.filter(row => cropContainsPoint(transformedPointForExport(rowPointData(row), editMatrix), cropState));
       }
       function currentSampledRows() {
         const maxPoints = Number(maxPointsInput.value) || rawRows.length || 1;
@@ -1359,6 +1729,21 @@
         link.remove();
         URL.revokeObjectURL(url);
       }
+      function transformedPointForExport(point, editMatrix) {
+        const scale = currentDistanceScale || 1;
+        const matrix = editMatrix || pointCloudEditRoot.matrixWorld;
+        if (!editMatrix) pointCloudEditRoot.updateMatrixWorld(true);
+        exportTransformVector.set(point.x * scale, point.y * scale, point.z * scale).applyMatrix4(matrix);
+        const x = exportTransformVector.x / scale;
+        const y = exportTransformVector.y / scale;
+        const z = exportTransformVector.z / scale;
+        return Object.assign({}, point, {
+          x,
+          y,
+          z,
+          distance: Math.sqrt(x * x + y * y + z * z)
+        });
+      }
       function currentExportPoints() {
         const rows = exportUsePointLimitInput.checked ? currentSampledRows() : currentFilteredRows();
         const points = rows.map(rowPointData);
@@ -1368,9 +1753,11 @@
         const colorMode = colorModeInput.value;
         const distanceBoost = Number(distanceBoostInput.value) || 2.2;
         const pointSize = Number(pointSizeInput.value) || 0.35;
+        pointCloudEditRoot.updateMatrixWorld(true);
+        const editMatrix = pointCloudEditRoot.matrixWorld;
         return points.map(point => {
           const color = displayedColorForPoint(point, maxDistance, zMin, zMax, colorMode, distanceBoost);
-          return Object.assign({}, point, {
+          return Object.assign(transformedPointForExport(point, editMatrix), {
             r: color.r,
             g: color.g,
             b: color.b,
@@ -1426,6 +1813,7 @@
           'format ascii 1.0',
           'comment Exported by Cosmic Web Viewer',
           includeSkyColumns ? 'comment Coordinates are in comoving Mpc for RA/DEC/Z sources' : 'comment Coordinates use source X/Y/Z units',
+          'comment Viewer edit transforms are baked into x/y/z',
           `element vertex ${points.length}`,
           'property double x',
           'property double y',
@@ -1491,15 +1879,71 @@
 
       function disposePointCloud() {
         if (!pointCloud) return;
-        scene.remove(pointCloud);
+        pointCloudEditRoot.remove(pointCloud);
         if (pointCloud.geometry) pointCloud.geometry.dispose();
         if (pointCloud.material) pointCloud.material.dispose();
         pointCloud = null;
+        renderedPointData = [];
+        lastRenderColorContext = null;
       }
 
       function brightenDistanceFactor(normalizedDistance, boost) {
         const gamma = 1 / Math.max(1, boost);
         return Math.pow(Math.max(0, Math.min(1, normalizedDistance)), gamma);
+      }
+
+      function updateRenderedCropPreviewColors() {
+        if (!pointCloud || !pointCloud.geometry || !renderedPointData.length || !lastRenderColorContext) {
+          return { inside: 0, outside: 0 };
+        }
+        const colorAttr = pointCloud.geometry.getAttribute('color');
+        const alphaAttr = pointCloud.geometry.getAttribute('alpha');
+        if (!colorAttr || !alphaAttr) return { inside: 0, outside: 0 };
+
+        const cropState = currentCropState();
+        const previewCrop = cropState.enabled && cropPreviewInput.checked;
+        let inside = 0;
+        let outside = 0;
+        pointCloudEditRoot.updateMatrixWorld(true);
+        const editMatrix = pointCloudEditRoot.matrixWorld;
+
+        for (let i = 0; i < renderedPointData.length; i++) {
+          const point = renderedPointData[i];
+          const color = displayedColorForPoint(
+            point,
+            lastRenderColorContext.maxR,
+            lastRenderColorContext.zMin,
+            lastRenderColorContext.zMax,
+            lastRenderColorContext.colorMode,
+            lastRenderColorContext.distanceBoost
+          );
+          let r = color.r / 255;
+          let g = color.g / 255;
+          let b = color.b / 255;
+          let alpha = 1.0;
+
+          if (previewCrop) {
+            const isInside = cropContainsPoint(transformedPointForExport(point, editMatrix), cropState);
+            if (isInside) {
+              inside += 1;
+              r = Math.min(1, r * 0.78 + 0.10);
+              g = Math.min(1, g * 0.84 + 0.18);
+              b = Math.min(1, b * 0.88 + 0.16);
+            } else {
+              outside += 1;
+              r = 0.28;
+              g = 0.34;
+              b = 0.42;
+              alpha = 0.20;
+            }
+          }
+
+          colorAttr.setXYZ(i, r, g, b);
+          alphaAttr.setX(i, alpha);
+        }
+        colorAttr.needsUpdate = true;
+        alphaAttr.needsUpdate = true;
+        return { inside, outside };
       }
 
       function renderRows() {
@@ -1509,7 +1953,9 @@
         const colorMode = colorModeInput.value;
         const distanceBoost = Number(distanceBoostInput.value) || 2.2;
 
-        const filtered = currentFilteredRows();
+        const cropState = currentCropState();
+        const previewCrop = cropState.enabled && cropPreviewInput.checked;
+        const filtered = previewCrop ? currentZFilteredRows() : currentFilteredRows();
         const zMin = Number(zMinInput.value);
         const zMax = Number(zMaxInput.value);
 
@@ -1532,6 +1978,7 @@
         sampledPoints.forEach(point => { maxR = Math.max(maxR, point.distance); });
         const scale = maxR > 0 ? 220 / maxR : 1;
         updateDistanceGuides(maxR || currentMaxDistanceMpc, scale);
+        lastRenderColorContext = { maxR, zMin, zMax, colorMode, distanceBoost };
 
         for (let i = 0; i < sampled.length; i++) {
           const point = sampledPoints[i];
@@ -1582,10 +2029,22 @@
         });
         pointCloud = new THREE.Points(geometry, material);
         pointCloud.frustumCulled = false;
-        scene.add(pointCloud);
+        pointCloudEditRoot.add(pointCloud);
+        renderedPointData = sampledPoints;
+        const cropPreviewCounts = updateRenderedCropPreviewColors();
         rowsLoadedEl.textContent = String(rawRows.length);
         pointsShownEl.textContent = String(sampled.length);
-        setViewerStatus('Rendered ' + sampled.length.toLocaleString() + ' points');
+        if (previewCrop) {
+          setViewerStatus(
+            'Previewing crop: ' +
+            cropPreviewCounts.inside.toLocaleString() +
+            ' inside, ' +
+            cropPreviewCounts.outside.toLocaleString() +
+            ' outside in rendered sample'
+          );
+        } else {
+          setViewerStatus('Rendered ' + sampled.length.toLocaleString() + ' points');
+        }
       }
 
       function clearViewer() {
@@ -1631,17 +2090,49 @@
       zMaxRange.addEventListener('input', function () { syncZNumbersFromRange("max"); });
       showAxisInput.addEventListener('change', updateOverlayVisibility);
       showDistanceGuidesInput.addEventListener('change', updateOverlayVisibility);
+      showGroundGridInput.addEventListener('change', updateOverlayVisibility);
       showCmbSphereInput.addEventListener('change', updateOverlayVisibility);
-      function handleCropControlChange() {
+      if (pointTransformControls) {
+        pointTransformControls.addEventListener('objectChange', handlePointTransformObjectChange);
+        pointTransformControls.addEventListener('dragging-changed', handlePointTransformDraggingChange);
+      }
+      if (cropTransformControls) {
+        cropTransformControls.addEventListener('objectChange', handleCropTransformObjectChange);
+        cropTransformControls.addEventListener('dragging-changed', handleCropTransformDraggingChange);
+      }
+      function handleCropControlChange(event) {
+        if (syncingTransformControls) return;
+        if (event && event.type === "input" && event.target && event.target.type === "checkbox") return;
         updateCropFieldVisibility();
         updateCropGuide();
+        updateTransformControls();
+        if (event && (event.target === cropEnabledInput || event.target === cropPreviewInput || event.target === cropHandlesInput)) {
+          if (rawRows.length) renderRows();
+        } else if (cropEnabledInput.checked && cropPreviewInput.checked) {
+          const counts = updateRenderedCropPreviewColors();
+          if (renderedPointData.length) {
+            setViewerStatus(
+              'Previewing crop: ' +
+              counts.inside.toLocaleString() +
+              ' inside, ' +
+              counts.outside.toLocaleString() +
+              ' outside in rendered sample'
+            );
+          }
+        }
       }
       [
         cropEnabledInput,
+        cropPreviewInput,
+        cropHandlesInput,
+        cropHandleModeInput,
         cropShapeInput,
         cropCenterXInput,
         cropCenterYInput,
         cropCenterZInput,
+        cropRotXInput,
+        cropRotYInput,
+        cropRotZInput,
         cropWidthInput,
         cropHeightInput,
         cropDepthInput,
@@ -1651,6 +2142,15 @@
         input.addEventListener('input', handleCropControlChange);
         input.addEventListener('change', handleCropControlChange);
       });
+      [editModeInput, editHandleModeInput].forEach(function (input) {
+        input.addEventListener('change', updateTransformControls);
+      });
+      [pointRotXInput, pointRotYInput, pointRotZInput].forEach(function (input) {
+        input.addEventListener('input', applyPointRotationInputs);
+        input.addEventListener('change', applyPointRotationInputs);
+      });
+      resetPointTransformBtn.addEventListener('click', resetPointTransform);
+      resetCropTransformBtn.addEventListener('click', resetCropTransform);
       viewerFileInput.addEventListener('change', async function (e) {
         const file = e.target.files && e.target.files[0]; if (!file) return;
         try { await handleViewerFile(file); } catch (err) { hideLoading(); setViewerStatus(err.message || 'Failed to load CSV'); }
@@ -1699,10 +2199,12 @@
       function animate() { requestAnimationFrame(animate); controls.update(); renderer.render(scene, camera); }
       animate();
       window.addEventListener('resize', resizeViewer);
+      syncPointRotationInputsFromRoot();
       updateCropFieldVisibility();
       updateDistanceGuides(currentMaxDistanceMpc, currentDistanceScale);
       updateOverlayVisibility();
       updateCropGuide();
+      updateTransformControls();
       updateMaxPointsControl(80000, true);
       setZRangeBounds(0, 0.1);
       resizeViewer();
